@@ -2,6 +2,7 @@ package webui
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"time"
 
@@ -328,6 +329,9 @@ func (s *Server) seenPayload() (report.Seen, string, error) {
 	var payload report.Seen
 	var err error
 	if access := s.State.routerAccess; access != nil && access.Failed {
+		if access.Reason == report.ReasonNoCallback {
+			return report.Seen{}, "", errors.New("a blocked callback is usually a local firewall, not a router issue")
+		}
 		payload, err = report.NewNoAccess(access.Firmware, access.Reason, AppVersion)
 	} else {
 		firmware, tested := "", false

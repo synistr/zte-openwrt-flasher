@@ -760,6 +760,16 @@ func (s *Server) logNordicB14Note(en bool, rep *stockroot.ProbeReport) {
 	))
 }
 
+func (s *Server) logNoCallbackHint(en bool, err error) {
+	if !errors.Is(err, stockroot.ErrNoCallback) {
+		return
+	}
+	s.State.Log("warn", "stockroot", tr(en,
+		"Hinweis: Der Router konnte diesen PC nicht zurückerreichen. Erlaube eingehende LAN-Verbindungen für ZTE2WRT in deiner Firewall (Windows-Firewall im privaten Netzwerk, ufw oder nftables), pausiere ein VPN oder prüfe die lokale PC-Adresse.",
+		"Hint: The router could not reach back to this PC. Allow incoming LAN connections for ZTE2WRT in your firewall (Windows Firewall on a Private network, ufw, or nftables), pause any VPN, or check the local PC address.",
+	))
+}
+
 func (s *Server) handleStockProbe(w http.ResponseWriter, r *http.Request) {
 	en := reqIsEnglish(r)
 	var req stockConnReq
@@ -794,6 +804,7 @@ func (s *Server) handleStockProbe(w http.ResponseWriter, r *http.Request) {
 			s.State.syncSeenStateLocked(report.Firmware(access.Firmware) + "|" + report.VerdictNoAccess)
 			s.State.mu.Unlock()
 			s.State.Log("error", "stockroot", tr(en, "Router-Prüfung fehlgeschlagen: ", "Router check failed: ")+pErr.Error())
+			s.logNoCallbackHint(en, pErr)
 			s.State.finishTask(pErr)
 			return
 		}
@@ -982,6 +993,7 @@ func (s *Server) handleBackupAutoStart(w http.ResponseWriter, r *http.Request) {
 		rep, pErr := s.checkRouter(ctx, client)
 		if pErr != nil {
 			s.State.Log("error", "stockroot", tr(en, "Router-Prüfung fehlgeschlagen: ", "Router check failed: ")+pErr.Error())
+			s.logNoCallbackHint(en, pErr)
 			s.State.finishTask(pErr)
 			return
 		}
@@ -1496,6 +1508,7 @@ func (s *Server) handleStage1AutoRun(w http.ResponseWriter, r *http.Request) {
 		rep, pErr := s.checkRouter(ctx, client)
 		if pErr != nil {
 			s.State.Log("error", "stockroot", tr(en, "Router-Prüfung fehlgeschlagen: ", "Router check failed: ")+pErr.Error())
+			s.logNoCallbackHint(en, pErr)
 			s.State.finishTask(pErr)
 			return
 		}

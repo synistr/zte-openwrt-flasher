@@ -72,6 +72,7 @@ export function createApp(env) {
   // Router search and link readout
   let autoProbed = false;
   let probeSent = false;
+  let autoLocalIP = "";
   let link = { host: "", pts: [], ms: null };
   let reach = false;
   let pollTimer = 0;
@@ -223,6 +224,7 @@ export function createApp(env) {
         return false;
       }
       $("s1LocalIP").value = d.local_ip;
+      autoLocalIP = d.local_ip;
       if (!quiet) toast(t("toast.detectedIP", { ip: d.local_ip }), "ok");
       return true;
     } catch {
@@ -231,7 +233,13 @@ export function createApp(env) {
     }
   }
   async function ensureLocalIP() {
-    if (!$("s1LocalIP").value.trim()) await detectIP({ quiet: true });
+    const cur = $("s1LocalIP").value.trim();
+    if (!cur || cur === autoLocalIP) {
+      if (!(await detectIP({ quiet: true })) && cur === autoLocalIP) {
+        $("s1LocalIP").value = "";
+        autoLocalIP = "";
+      }
+    }
   }
 
   function stage1Payload(mode) {
@@ -379,7 +387,7 @@ export function createApp(env) {
   const seenKey = () => `zte2wrt_seen:${seenFirmware()}:${routerVerdict(raw).state}`;
   const seenEligible = (v) => reportService && (
     (["untested", "unsupported"].includes(v.state) && (raw.router_layout?.partitions || []).length > 0) ||
-    (v.state === "noaccess" && seenFirmware().length >= 2));
+    (v.state === "noaccess" && raw.router_access?.reason !== "no-callback" && seenFirmware().length >= 2));
   const seenSentBefore = () => Boolean(raw?.seen_report?.issue_url) || readPref(seenKey(), ["1"], "") === "1";
 
   function postSeen(action, keepalive = false) {
@@ -652,7 +660,13 @@ export function createApp(env) {
     hide($("routerLive"), Boolean(root));
     if (!root) {
       if (probing) liveLine("routerLive", "spin", t("ui.router.reading"), t("ui.router.readingSub"));
-      else if ((probeSent && raw.last_error) || raw.router_access?.failed) liveLine("routerLive", "x", t("ui.router.failed", { ip }), t("ui.router.failedSub"), true);
+      else if ((probeSent && raw.last_error) || raw.router_access?.failed) {
+        if (raw.router_access?.reason === "no-callback") {
+          liveLine("routerLive", "x", t("ui.router.noCallback"), t("ui.router.noCallbackSub"), true);
+        } else {
+          liveLine("routerLive", "x", t("ui.router.failed", { ip }), t("ui.router.failedSub"), true);
+        }
+      }
       else liveLine("routerLive", "spin", t("ui.router.looking", { ip }), t("ui.router.lookingSub"));
     }
     hide($("routerDevice"), !root);
@@ -663,7 +677,8 @@ export function createApp(env) {
         : layout?.checked
         ? t("ui.dev.layoutNone", { model: shortModel(closest), n: (layout.diffs || []).length })
         : t("ui.dev.layoutUnread");
-      const tested = profileOf(v.deviceId)?.stock_firmware;
+      const prof = profileOf(v.deviceId);
+      const tested = prof?.tested_firmwares?.length ? prof.tested_firmwares.join(", ") : prof?.stock_firmware;
       const testedText = v.state === "tested" ? t("ui.dev.testedYes")
         : v.state === "untested" && tested ? t("ui.dev.testedNo", { list: tested }) : t("ui.dev.testedNa");
       setHTML("routerDevice", [
@@ -1282,7 +1297,15 @@ export function createApp(env) {
     on("s1MethodRelay", "click", () => setMethod("relay"));
     on("s1MethodSSH", "click", () => setMethod("ssh"));
     on("btnDetectS1IP", "click", () => detectIP());
-    on("s1RouterIP", "change", () => { autoProbed = false; link = { host: "", pts: [], ms: null }; });
+    on("s1LocalIP", "input", () => { autoLocalIP = ""; });
+    on("s1RouterIP", "change", () => {
+      autoProbed = false;
+      link = { host: "", pts: [], ms: null };
+      if ($("s1LocalIP").value.trim() === autoLocalIP) {
+        $("s1LocalIP").value = "";
+        autoLocalIP = "";
+      }
+    });
     on("s2Host", "change", () => { reach = false; link = { host: "", pts: [], ms: null }; });
     on("btnUploadInitramfs", "click", () => {
       const f = $("uploadInitramfsInput").files?.[0];

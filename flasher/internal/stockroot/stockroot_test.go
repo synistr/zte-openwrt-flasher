@@ -637,6 +637,50 @@ func TestProbeClassifiesFactoryModeChkSvrAndCallbackFailures(t *testing.T) {
 		}
 	})
 
+	t.Run("0xd1 blocks waiting on drop firewall before timeout", func(t *testing.T) {
+		ln, err := net.Listen("tcp4", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ln.Close()
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			for {
+				conn, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				go func(c net.Conn) {
+					defer c.Close()
+					frame := make([]byte, chkRequestSize)
+					if _, err := io.ReadFull(c, frame); err != nil {
+						return
+					}
+					if frame[0] == 0xe6 {
+						resp := make([]byte, chkResponseSize)
+						resp[0] = 0xe6
+						copy(resp[0x01:0x81], frame[1:])
+						copy(resp[0x81:0x101], crVer)
+						_, _ = c.Write(resp)
+						return
+					}
+					// Simulate curl hanging against a DROP firewall so chkSvr
+					// never sends the 0xd1 response before the probe deadline.
+					<-done
+				}(conn)
+			}
+		}()
+
+		ctx, cancel := context.WithTimeout(context.Background(), 120*time.Millisecond)
+		defer cancel()
+		c := NewClient(Config{RouterIP: "127.0.0.1", LocalIP: "127.0.0.1", ChkSvrPort: ln.Addr().(*net.TCPAddr).Port})
+		_, err = c.Probe(ctx)
+		if !errors.Is(err, ErrNoCallback) || !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("got %v, want ErrNoCallback + DeadlineExceeded", err)
+		}
+	})
+
 	t.Run("0xd1 rejected", func(t *testing.T) {
 		ln, err := net.Listen("tcp4", "127.0.0.1:0")
 		if err != nil {

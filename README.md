@@ -14,7 +14,7 @@ A check mark means OpenWrt was successfully installed on that variant. If your m
 
 | Model and variant | Status | What we know |
 |---|---|---|
-| **MF289F Vodafone DE B08, Ver.A(T2)** | ✅ **Tested on hardware** | We installed OpenWrt 24.10.8 on `CR_VDFDEMF289FV1.0.0B08` using the original scripts. The same router later ran 25.12.6. |
+| **MF289F Vodafone DE B08 and B11, Ver.A(T2)** | ✅ **Tested on hardware** | We installed OpenWrt 24.10.8 on `CR_VDFDEMF289FV1.0.0B08` using the original scripts (later running 25.12.6). [User report #13](https://github.com/synistr/zte-openwrt-flasher/issues/13#issuecomment-7873890027) confirms permanent OpenWrt 25.12.6 on `CR_VDFDEMF289FV1.0.0B11`. |
 | **MF286D** | ✅ **Supported**<br>[Submit report][device-report] | [User report #1 (Nordic B14)](https://github.com/synistr/zte-openwrt-flasher/issues/1#issuecomment-7711742005) confirms a successful OpenWrt installation and mentions a separate modem issue. |
 | **MF289F Vodafone IT B01 and T-Mobile PL** | 🔍 **Firmware analyzed**<br>[Submit report][device-report] | Both builds use the same access method as Vodafone DE B08. |
 | **MF289F Ver.A(T1)** | 📋 **[Submit report][device-report]** | The flasher distinguishes [T1 and T2](guides/01-hardware-mtd-and-backup.md) when it checks the backup. We’ve only tested the full installation on T2. |
@@ -93,7 +93,7 @@ chmod +x zte2wrt-*
 > [!CAUTION]
 > Keep the router powered on during installation. If it can no longer boot, recovery may require opening the case and using a 3.3 V UART adapter.
 
-The reference firmware versions are Vodafone DE B08 for the MF289F and Nordic B14 for the MF286D. The flasher warns you about unfamiliar firmware and stops if it detects a different model.
+The tested reference firmware versions are Vodafone DE B08 and B11 for the MF289F and Nordic B14 for the MF286D. The flasher warns you about unfamiliar firmware and stops if it detects a different model.
 
 - Internet access is needed during Step 1 to download and prepare the OpenWrt images.
 - Use Ethernet after Stage 1 unless you prepared the optional [setup Wi-Fi image](scripts/prepare_initramfs_wifi_files.sh) for the MF289F.
@@ -143,7 +143,7 @@ The flasher uses functionality already present in the stock ZTE firmware.
 4. A short-lived HTTP listener returns the output and closes immediately afterward.
 5. Nothing is installed persistently on the stock firmware.
 
-Firmware decompilation confirms this chain in Vodafone IT B01, T-Mobile PL, and the examined MF286D builds. The complete process has also been verified on live Vodafone DE B08 hardware.
+Firmware decompilation confirms this chain in Vodafone IT B01, T-Mobile PL, and the examined MF286D builds. The complete process has also been verified on live Vodafone DE B08 and B11 hardware.
 
 Technical details are documented in the [installation guide](guides/02-openwrt-installation.md).
 

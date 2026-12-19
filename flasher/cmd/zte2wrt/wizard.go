@@ -337,6 +337,7 @@ func (w *wizardApp) probeStock(ctx context.Context) error {
 	}
 	rep, err := w.opts.stock.checkRouter(ctx, client)
 	if err != nil {
+		printNoCallbackHint(w.stderr, w.lang, err)
 		w.offerNoAccessReport(ctx, client, err)
 		return err
 	}
@@ -420,6 +421,10 @@ func (w *wizardApp) offerNoAccessReport(ctx context.Context, client stockroot.Ex
 	if w.opts.reportURL == "" || w.seenAsked || ctx.Err() != nil {
 		return
 	}
+	reason := report.AccessReason(checkErr)
+	if reason == report.ReasonNoCallback {
+		return
+	}
 	wf, ok := client.(interface {
 		ReadWebFirmware(context.Context) (string, error)
 	})
@@ -430,7 +435,7 @@ func (w *wizardApp) offerNoAccessReport(ctx context.Context, client stockroot.Ex
 	if err != nil {
 		return
 	}
-	payload, err := report.NewNoAccess(fw, report.AccessReason(checkErr), webui.AppVersion)
+	payload, err := report.NewNoAccess(fw, reason, webui.AppVersion)
 	if err != nil {
 		return
 	}

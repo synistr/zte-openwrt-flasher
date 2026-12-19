@@ -52,7 +52,8 @@ const PARTS = [
   { partition: "mtd17", expected_name: "rootfs", expected_size: 30408704, is_nand: true },
 ];
 const FIRMWARE = { mf289f: "CR_VDFDEMF289FV1.0.0B08", mf286d: "Nordic_MF286D_B14" };
-const PROFILES = ["mf289f", "mf286d"].map((id) => ({ id, model: `ZTE ${id.toUpperCase()}`, stock_firmware: FIRMWARE[id], partitions: PARTS, art_mtd: 9, rootfs_mtd: 17 }));
+const TESTED_FIRMWARES = { mf289f: ["CR_VDFDEMF289FV1.0.0B08", "CR_VDFDEMF289FV1.0.0B11"], mf286d: ["Nordic_MF286D_B14"] };
+const PROFILES = ["mf289f", "mf286d"].map((id) => ({ id, model: `ZTE ${id.toUpperCase()}`, stock_firmware: FIRMWARE[id], tested_firmwares: TESTED_FIRMWARES[id], partitions: PARTS, art_mtd: 9, rootfs_mtd: 17 }));
 
 async function start(state, { responses = {}, timers = null, storage = null } = {}) {
   const els = new Map();
@@ -143,6 +144,10 @@ test("router verdicts gate the setup: tested, untested with consent, unsupported
   $("ackUntested").checked = true;
   change("ackUntested");
   assert.equal($("btnNext").disabled, false);
+
+  // Untested MF289F firmware lists all tested firmwares for the profile.
+  push({ gates: {}, stock_root: { ...tested, device_id: "", firmware: "CR_PLMF289FV1.0.0B03", verified_firmware: false }, router_layout: layoutOK("mf289f") });
+  assert.match($("routerDevice").innerHTML, /CR_VDFDEMF289FV1\.0\.0B08, CR_VDFDEMF289FV1\.0\.0B11/);
 
   const diffs = [{ mtd: "mtd12", expected_name: "cfg-param", expected_size: 4194304, found_name: "cfg-param", found_size: 2097152 }];
   push({ gates: {}, stock_root: untested, router_layout: { checked: true, match: false, closest: "mf289f", diffs } });
@@ -507,6 +512,16 @@ test("a router without access offers one report and the firmware name and error"
   assert.equal(b.hidden("noAccessReportLink"), false);
   assert.match(b.$("noAccessReportLink").href, /unknown%20firmware/);
 
+  // A blocked callback shows the firewall hint and does not offer an automatic report.
+  const blocked = { ...noAccess, router_access: { failed: true, firmware: "CR_VDFDEMF289FV1.0.0B08", reason: "no-callback" } };
+  const d = await start(blocked, { responses: { "/api/state": { ...responses["/api/state"], state: blocked } } });
+  await flush();
+  assert.equal(d.hidden("seenRow"), true);
+  assert.equal(d.requests.filter(([u]) => u === "/api/report/seen").length, 0);
+  assert.match(d.$("routerLiveTitle").textContent, /blocked the reply/i);
+  assert.match(d.$("routerLiveSub").textContent, /Windows Firewall.*ufw.*nftables/i);
+  assert.equal(d.hidden("noAccessReportLink"), false);
+
   // An unknown layout: retrying can't change the answer.
   const unknown = { gates: {}, stock_root: { firmware: "BD_MF287PROV1.0.0B04", root: true }, router_layout: { checked: true, match: false, closest: "mf289f", diffs: [] } };
   const c = await start(unknown);
@@ -514,6 +529,44 @@ test("a router without access offers one report and the firmware name and error"
   assert.equal(c.hidden("btnSupportReport"), false);
   assert.equal(c.hidden("btnStockProbe"), true);
   assert.equal(c.hidden("routerSupported"), true);
+});
+
+test("auto-detected local IP refreshes across retries while manual IP is preserved", async () => {
+  let detected = "192.168.178.42";
+  const env = await start({ gates: {} }, {
+    responses: {
+      "/api/network/detect-ip?target=192.168.0.1": () => ({ local_ip: detected }),
+      "/api/network/detect-ip?target=192.168.8.1": () => ({ local_ip: "192.168.8.10" }),
+    },
+  });
+  env.click("btnStockProbe");
+  await flush();
+  assert.equal(env.$("s1LocalIP").value, "192.168.178.42");
+  assert.deepEqual(env.requests.at(-1), ["/api/stock/probe", { router_ip: "192.168.0.1", local_ip: "192.168.178.42" }]);
+
+  // Switching networks refreshes the auto-detected address on the next probe.
+  detected = "192.168.0.105";
+  env.click("btnStockProbe");
+  await flush();
+  assert.equal(env.$("s1LocalIP").value, "192.168.0.105");
+  assert.deepEqual(env.requests.at(-1), ["/api/stock/probe", { router_ip: "192.168.0.1", local_ip: "192.168.0.105" }]);
+
+  // Changing the router address clears the stale auto-detected IP and re-detects.
+  env.$("s1RouterIP").value = "192.168.8.1";
+  env.change("s1RouterIP");
+  assert.equal(env.$("s1LocalIP").value, "");
+  env.click("btnStockProbe");
+  await flush();
+  assert.equal(env.$("s1LocalIP").value, "192.168.8.10");
+  assert.deepEqual(env.requests.at(-1), ["/api/stock/probe", { router_ip: "192.168.8.1", local_ip: "192.168.8.10" }]);
+
+  // A manually entered local IP is preserved across probes.
+  env.$("s1LocalIP").value = "192.168.8.99";
+  env.$("s1LocalIP").dispatchEvent(new Event("input"));
+  env.click("btnStockProbe");
+  await flush();
+  assert.equal(env.$("s1LocalIP").value, "192.168.8.99");
+  assert.deepEqual(env.requests.at(-1), ["/api/stock/probe", { router_ip: "192.168.8.1", local_ip: "192.168.8.99" }]);
 });
 
 test("see what's sent shows the exact report, or the known fields before an install", async () => {

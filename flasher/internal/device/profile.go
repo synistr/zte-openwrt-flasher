@@ -52,6 +52,7 @@ type Profile struct {
 	ID               string          `json:"id"`
 	Model            string          `json:"model"`
 	StockFirmware    string          `json:"stock_firmware"`
+	TestedFirmwares  []string        `json:"tested_firmwares,omitempty"`
 	OpenWrtBoard     string          `json:"openwrt_board"`
 	OpenWrtProfile   string          `json:"openwrt_profile"`
 	FITCompatible    string          `json:"fit_compatible"`
@@ -78,6 +79,10 @@ func part(index int, name string, size int64, nand, critical bool) PartitionSpec
 
 var mf289f = Profile{
 	ID: MF289F, Model: "ZTE MF289F Ver.A(T2)", StockFirmware: "CR_VDFDEMF289FV1.0.0B08",
+	TestedFirmwares: []string{
+		"CR_VDFDEMF289FV1.0.0B08",
+		"CR_VDFDEMF289FV1.0.0B11",
+	},
 	OpenWrtBoard: "zte,mf289f", OpenWrtProfile: "zte_mf289f", FITCompatible: "zte,mf289f",
 	RootfsMTD: 17, ARTMTD: 9, MacMTD: 10, ConfigMTD: 12, WebMTD: 16, UBootMTD: 6,
 	ExpectedModemUSB: "19d2:1432",
@@ -107,6 +112,9 @@ var mf289f = Profile{
 
 var mf286d = Profile{
 	ID: MF286D, Model: "ZTE MF286D", StockFirmware: "Nordic_MF286D_B14",
+	TestedFirmwares: []string{
+		"Nordic_MF286D_B14",
+	},
 	OpenWrtBoard: "zte,mf286d", OpenWrtProfile: "zte_mf286d", FITCompatible: "zte,mf286d",
 	RootfsMTD: 9, ARTMTD: 1, MacMTD: 2, ConfigMTD: 4, WebMTD: 8, UBootMTD: 18,
 	ExpectedModemUSB: "19d2:1485",
@@ -140,6 +148,7 @@ func Profiles() []Profile {
 }
 
 func clone(p Profile) Profile {
+	p.TestedFirmwares = append([]string(nil), p.TestedFirmwares...)
 	p.Partitions = append([]PartitionSpec(nil), p.Partitions...)
 	return p
 }
@@ -168,9 +177,17 @@ func ByOpenWrtBoard(board string) (Profile, bool) {
 // ByStockFirmware selects only an exact supported stock build.
 func ByStockFirmware(firmware string) (Profile, bool) {
 	firmware = strings.TrimSpace(firmware)
+	if firmware == "" {
+		return Profile{}, false
+	}
 	for _, p := range Profiles() {
 		if firmware == p.StockFirmware {
 			return p, true
+		}
+		for _, tested := range p.TestedFirmwares {
+			if firmware == tested {
+				return p, true
+			}
 		}
 	}
 	return Profile{}, false

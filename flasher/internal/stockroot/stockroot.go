@@ -51,8 +51,9 @@ var (
 	ErrNoCallback   = errors.New("router did not call back")
 	ErrAccessDenied = errors.New("root access denied")
 
-	errWebAPI       = errors.New("stock web API")
-	factoryModeWait = 6 * time.Second
+	errWebAPI            = errors.New("stock web API")
+	errChkSvrReadTimeout = errors.New("chkSvr response timed out")
+	factoryModeWait      = 6 * time.Second
 )
 
 // IsVerifiedFirmware reports whether a stock cr_version has an exact supported
@@ -376,6 +377,13 @@ func (c *Client) request(ctx context.Context, opcode byte, payload []byte) ([]by
 	}
 	resp := make([]byte, chkResponseSize)
 	if _, err := io.ReadFull(conn, resp); err != nil {
+		var ne net.Error
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("read chkSvr response: %w: %w", errChkSvrReadTimeout, ctx.Err())
+		}
+		if errors.As(err, &ne) && ne.Timeout() && ctx.Err() == nil {
+			return nil, fmt.Errorf("read chkSvr response: %w: %w", errChkSvrReadTimeout, context.DeadlineExceeded)
+		}
 		return nil, fmt.Errorf("read chkSvr response: %w", err)
 	}
 	return resp, nil
@@ -636,6 +644,9 @@ func (c *Client) runCommand(ctx context.Context, command string, dst io.Writer, 
 	}
 	resp, err := c.request(ctx, 0xd1, payload)
 	if err != nil {
+		if errors.Is(err, errChkSvrReadTimeout) && callback.getSeen.Load() == 0 {
+			return nil, fmt.Errorf("%w on %s (allow inbound connections in your firewall, e.g. Windows Firewall, ufw, or nftables, or check local IP): %w", ErrNoCallback, callbackAddr, context.DeadlineExceeded)
+		}
 		return nil, err
 	}
 	if resp[0] != 0xd1 {
@@ -647,8 +658,8 @@ func (c *Client) runCommand(ctx context.Context, command string, dst io.Writer, 
 
 	select {
 	case <-ctx.Done():
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("%w (blocked by firewall or patched 0xd1): %w", ErrNoCallback, ctx.Err())
+		if errors.Is(ctx.Err(), context.DeadlineExceeded) && callback.getSeen.Load() == 0 {
+			return nil, fmt.Errorf("%w on %s (allow inbound connections in your firewall, e.g. Windows Firewall, ufw, or nftables, or check local IP): %w", ErrNoCallback, callbackAddr, ctx.Err())
 		}
 		return nil, ctx.Err()
 	case result := <-callback.resultCh:

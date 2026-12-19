@@ -919,10 +919,14 @@ func TestWizardOffersTheSeenReportOnceForNewFirmware(t *testing.T) {
 // wizardNoAccessStock fails the root check but answers the normal web API.
 type wizardNoAccessStock struct {
 	wizardFakeStock
-	webFW string
+	webFW    string
+	probeErr error
 }
 
 func (f *wizardNoAccessStock) Probe(context.Context) (*stockroot.ProbeReport, error) {
+	if f.probeErr != nil {
+		return nil, f.probeErr
+	}
 	return nil, errors.New("dial tcp 192.168.0.1:3535: connect: connection refused")
 }
 func (f *wizardNoAccessStock) ReadWebFirmware(context.Context) (string, error) {
@@ -933,9 +937,9 @@ func (f *wizardNoAccessStock) ReadWebFirmware(context.Context) (string, error) {
 }
 
 func TestWizardOffersTheNoAccessReportOnceWhenTheCheckFails(t *testing.T) {
-	run := func(t *testing.T, webFW, input string) (*wizardTestRun, []report.Seen) {
+	run := func(t *testing.T, webFW string, probeErr error, input string) (*wizardTestRun, []report.Seen) {
 		tr := newWizardTestRunWithOpts(t, wizardOptions{lang: "en", reportURL: "https://relay.example/report"}, input)
-		stock := &wizardNoAccessStock{webFW: webFW}
+		stock := &wizardNoAccessStock{webFW: webFW, probeErr: probeErr}
 		tr.app.stockFactory = func(stockroot.Config) stockroot.Executor { return stock }
 		var sent []report.Seen
 		tr.app.hooks.sendReport = func(_ context.Context, _ string, p any) *report.Result {
@@ -950,13 +954,19 @@ func TestWizardOffersTheNoAccessReportOnceWhenTheCheckFails(t *testing.T) {
 		return tr, sent
 	}
 	// Router IP, local IP, send: Enter.
-	tr, sent := run(t, "BD_MF287PROV1.0.0B04", "\n\n\n")
+	tr, sent := run(t, "BD_MF287PROV1.0.0B04", nil, "\n\n\n")
 	out := tr.stdout.String()
 	if len(sent) != 1 || sent[0].Verdict != report.VerdictNoAccess || sent[0].Reason != report.ReasonUnreachable || sent[0].Firmware != "BD_MF287PROV1.0.0B04" ||
 		strings.Count(out, "Send firmware name and error?") != 1 || !strings.Contains(out, "Sent: https://github.com/x/y/issues/9") {
 		t.Fatalf("sent %+v\n%s", sent, out)
 	}
-	if tr, sent = run(t, "", "\n\n"); len(sent) != 0 || strings.Contains(tr.stdout.String(), "Send firmware name") {
+	if tr, sent = run(t, "", nil, "\n\n"); len(sent) != 0 || strings.Contains(tr.stdout.String(), "Send firmware name") {
 		t.Fatalf("asked without a firmware name: %+v", sent)
+	}
+	// A blocked callback prints a firewall hint and does not offer an automatic report.
+	noCB := fmt.Errorf("run root identity check: %w: %w", stockroot.ErrNoCallback, context.DeadlineExceeded)
+	tr, sent = run(t, "CR_VDFDEMF289FV1.0.0B08", noCB, "\n\n")
+	if len(sent) != 0 || strings.Contains(tr.stdout.String(), "Send firmware name") || !strings.Contains(tr.stderr.String(), "firewall") {
+		t.Fatalf("no-callback behavior wrong: sent=%+v stdout=%q stderr=%q", sent, tr.stdout.String(), tr.stderr.String())
 	}
 }

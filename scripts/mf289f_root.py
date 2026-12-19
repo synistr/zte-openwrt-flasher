@@ -8,9 +8,9 @@ stdout/stderr is streamed through a temporary HTTP listener on this PC, or
 optionally through an SSH relay host. Nothing is installed on the router or
 relay.
 
-Live-verified on Vodafone DE MF289F Ver.A(T2), CR_VDFDEMF289FV1.0.0B08; other
-builds log a warning and continue. This helper provides no command filtering:
-destructive commands remain possible.
+Live-verified on Vodafone DE MF289F Ver.A(T2), CR_VDFDEMF289FV1.0.0B08 and
+CR_VDFDEMF289FV1.0.0B11; other builds log a warning and continue. This helper
+provides no command filtering: destructive commands remain possible.
 """
 
 import argparse
@@ -272,9 +272,9 @@ try:
     firmware = read_cr_version_with_auto_factory()
     fw_text = firmware.decode("ascii", "replace")
     print("STOCK_FIRMWARE=" + fw_text, file=sys.stderr, flush=True)
-    if firmware != b"CR_VDFDEMF289FV1.0.0B08":
+    if firmware not in (b"CR_VDFDEMF289FV1.0.0B08", b"CR_VDFDEMF289FV1.0.0B11"):
         print(
-            "WARNING: untested stock firmware %s (live-verified only on CR_VDFDEMF289FV1.0.0B08); continuing." % fw_text,
+            "WARNING: untested stock firmware %s (live-verified on CR_VDFDEMF289FV1.0.0B08 and CR_VDFDEMF289FV1.0.0B11); continuing." % fw_text,
             file=sys.stderr,
             flush=True,
         )

@@ -44,6 +44,17 @@ func TestProfileLookup(t *testing.T) {
 		if q, ok := ByStockFirmware(p.StockFirmware); !ok || q.ID != id {
 			t.Fatalf("firmware lookup for %s failed", id)
 		}
+		for _, fw := range p.TestedFirmwares {
+			if q, ok := ByStockFirmware(fw); !ok || q.ID != id {
+				t.Fatalf("tested firmware lookup for %s (%s) failed", id, fw)
+			}
+		}
+	}
+	if q, ok := ByStockFirmware("CR_VDFDEMF289FV1.0.0B11"); !ok || q.ID != MF289F {
+		t.Fatalf("expected Vodafone DE B11 to match MF289F, got %+v ok=%v", q, ok)
+	}
+	if _, ok := ByStockFirmware(""); ok {
+		t.Fatal("empty firmware matched a profile")
 	}
 }
 
@@ -64,8 +75,13 @@ func TestCheckStockModel(t *testing.T) {
 				t.Errorf("selected %s, %+v: %v", p.ID, tc, err)
 			}
 		}
-		if err := CheckStockModel(other, "", p.StockFirmware); err == nil {
-			t.Error("accepted a different known firmware model")
+		for _, fw := range p.TestedFirmwares {
+			if err := CheckStockModel(p.ID, "", fw); err != nil {
+				t.Errorf("rejected tested firmware %s for %s: %v", fw, p.ID, err)
+			}
+			if err := CheckStockModel(other, "", fw); err == nil {
+				t.Errorf("accepted tested firmware %s of %s as %s", fw, p.ID, other)
+			}
 		}
 	}
 }

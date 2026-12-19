@@ -310,9 +310,22 @@ func (o *stockCLIFlags) checkRouter(ctx context.Context, client stockroot.Execut
 	defer cancel()
 	rep, err := client.Probe(checkCtx)
 	if checkCtx.Err() != nil {
+		if err != nil && errors.Is(err, checkCtx.Err()) {
+			return nil, err
+		}
 		return nil, checkCtx.Err()
 	}
 	return rep, err
+}
+
+func printNoCallbackHint(w io.Writer, lang string, err error) {
+	if !errors.Is(err, stockroot.ErrNoCallback) {
+		return
+	}
+	fmt.Fprintln(w, trLang(lang,
+		"[zte2wrt] Hinweis: Der Router konnte diesen PC nicht zurückerreichen. Erlaube eingehende LAN-Verbindungen in deiner Firewall (Windows-Firewall im privaten Netzwerk, ufw oder nftables), pausiere ggf. ein VPN und prüfe --local-ip.",
+		"[zte2wrt] Hint: The router could not reach back to this PC. Allow incoming LAN connections in your firewall (Windows Firewall on a Private network, ufw, or nftables), pause any VPN, and check --local-ip.",
+	))
 }
 
 func (o *stockCLIFlags) probeStockTarget(ctx context.Context, lang string, client *stockroot.Client, stderr io.Writer) (*stockroot.ProbeReport, error) {
@@ -402,6 +415,7 @@ func cmdReport(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, trLang(lang,
 			"FEHLER: Zielprüfung: %v\n",
 			"ERROR: target check: %v\n"), err)
+		printNoCallbackHint(stderr, lang, err)
 		return 1
 	}
 	sr, err := support.Collect(ctx, client, support.CollectOptions{
@@ -498,6 +512,7 @@ func cmdRoot(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, trLang(lang,
 			"FEHLER: chkSvr-Root-Befehl: %v\n",
 			"ERROR: chkSvr root command: %v\n"), runErr)
+		printNoCallbackHint(stderr, lang, runErr)
 		return 1
 	}
 	fmt.Fprintf(stderr, trLang(lang,
@@ -530,6 +545,7 @@ func cmdBackup(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, trLang(lang,
 			"FEHLER: Zielprüfung: %v\n",
 			"ERROR: target check: %v\n"), err)
+		printNoCallbackHint(stderr, lang, err)
 		return 1
 	}
 	manifest, err := backup.RunRelayBackup(ctx, client, o.localIP, o.routerIP, *dir,
@@ -715,6 +731,7 @@ func cmdStage1(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, trLang(lang,
 			"FEHLER: Zielprüfung: %v\n",
 			"ERROR: target check: %v\n"), err)
+		printNoCallbackHint(stderr, lang, err)
 		return 1
 	}
 
