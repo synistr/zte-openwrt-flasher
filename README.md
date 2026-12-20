@@ -10,14 +10,14 @@ Both routers have the same 20 flash partitions, numbered differently on each mod
 
 ## Compatibility
 
-A check mark means OpenWrt was successfully installed on that variant. If your model or firmware is missing, you can [send a compatibility report](#help-add-support-for-another-zte-router) without flashing your router.
+Supported models work across carrier firmwares as long as the 20-partition flash layout matches. If your model isn't listed, you can [send a compatibility report](#help-add-support-for-another-zte-router) without flashing your router.
 
-| Model and variant | Status | What we know |
+| Model | Status | What we know |
 |---|---|---|
-| **ZTE MF289F** | ✅ **Supported** | Works across carrier firmwares when the 20-partition flash layout matches. Confirmed on hardware with Vodafone DE B08 (`CR_VDFDEMF289FV1.0.0B08`, OpenWrt 24.10.8 and 25.12.6) and Vodafone DE B11 ([user report #13](https://github.com/synistr/zte-openwrt-flasher/issues/13#issuecomment-7873890027), OpenWrt 25.12.6). Backup audit distinguishes [Ver.A(T1) and Ver.A(T2)](guides/01-hardware-mtd-and-backup.md); full installs confirmed on T2 so far. |
-| **ZTE MF286D** | ✅ **Supported** | Works across carrier firmwares when the 20-partition flash layout matches. Confirmed on hardware with TIM Italy B14 ([report #18](https://github.com/synistr/zte-openwrt-flasher/issues/18), OpenWrt 25.12.6) and Nordic B14 ([user report #1](https://github.com/synistr/zte-openwrt-flasher/issues/1#issuecomment-7711742005), which has a separate modem firmware issue). |
-| **MF289D, MF297D, MF287 Pro, MF286C, MF282+** | 📋 **[Submit report][device-report]** | These models have no installation profile yet. A read-only report helps us assess the firmware and partition layout. |
-| **MF287+, MF286R, MF286A and MF286** | ⚠️ **Unsupported** | The firmware we checked supports version queries but lacks the root access method used by the flasher. |
+| ZTE MF289F | ✅ Supported | Confirmed on Vodafone DE B08 and [B11](https://github.com/synistr/zte-openwrt-flasher/issues/13#issuecomment-7873890027), Ver.A T2; [T1](guides/01-hardware-mtd-and-backup.md) not yet tested. |
+| ZTE MF286D | ✅ Supported | Confirmed on [TIM Italy B14](https://github.com/synistr/zte-openwrt-flasher/issues/18) and [Nordic B14](https://github.com/synistr/zte-openwrt-flasher/issues/1#issuecomment-7711742005); Nordic B14 has a known modem firmware issue. |
+| MF289D, MF297D, MF287 Pro, MF286C, MF282+ | 📋 [Submit report][device-report] | No profile yet. A read-only report helps add support. |
+| MF287+, MF286R, MF286A, MF286 | ⚠️ Unsupported | Stock firmware lacks the root access method used by ZTE2WRT. |
 
 [device-report]: https://github.com/synistr/zte-openwrt-flasher/issues/new?template=compatibility_report.yml
 
@@ -140,7 +140,7 @@ The flasher uses functionality already present in the stock ZTE firmware.
 4. A short-lived HTTP listener returns the output and closes immediately afterward.
 5. Nothing is installed persistently on the stock firmware.
 
-Firmware decompilation and live installs confirm this chain across regional MF289F builds (including Vodafone DE B08/B11, Vodafone IT, and T-Mobile PL) and MF286D builds (including TIM Italy B14 and Nordic B14).
+Firmware decompilation and live installs confirm this chain on regional MF289F builds such as Vodafone DE B08, B11, Vodafone IT, and T-Mobile PL, as well as MF286D builds such as TIM Italy B14 and Nordic B14.
 
 Technical details are documented in the [installation guide](guides/02-openwrt-installation.md).
 
