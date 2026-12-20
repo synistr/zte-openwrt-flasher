@@ -377,11 +377,9 @@ func (c *Client) request(ctx context.Context, opcode byte, payload []byte) ([]by
 	}
 	resp := make([]byte, chkResponseSize)
 	if _, err := io.ReadFull(conn, resp); err != nil {
+		ctxErr := ctx.Err()
 		var ne net.Error
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, fmt.Errorf("read chkSvr response: %w: %w", errChkSvrReadTimeout, ctx.Err())
-		}
-		if errors.As(err, &ne) && ne.Timeout() && ctx.Err() == nil {
+		if errors.Is(ctxErr, context.DeadlineExceeded) || (errors.As(err, &ne) && ne.Timeout() && !errors.Is(ctxErr, context.Canceled)) {
 			return nil, fmt.Errorf("read chkSvr response: %w: %w", errChkSvrReadTimeout, context.DeadlineExceeded)
 		}
 		return nil, fmt.Errorf("read chkSvr response: %w", err)
