@@ -380,13 +380,13 @@ export function createApp(env) {
     }
   }
 
-  // Early "seen" report for untested firmware or an unknown flash layout. While
-  // the box stays ticked the server holds it ("armed"); it goes out when the
-  // user leaves this step, closes the page, or quits ZTE2WRT.
+  // Early "seen" report for an unknown flash layout or a router without root
+  // access. While the box stays ticked the server holds it ("armed"); it goes
+  // out when the user leaves this step, closes the page, or quits ZTE2WRT.
   const seenFirmware = () => raw?.stock_root?.firmware || raw?.router_access?.firmware || "";
   const seenKey = () => `zte2wrt_seen:${seenFirmware()}:${routerVerdict(raw).state}`;
   const seenEligible = (v) => reportService && (
-    (["untested", "unsupported"].includes(v.state) && (raw.router_layout?.partitions || []).length > 0) ||
+    (v.state === "unsupported" && (raw.router_layout?.partitions || []).length > 0) ||
     (v.state === "noaccess" && raw.router_access?.reason !== "no-callback" && seenFirmware().length >= 2));
   const seenSentBefore = () => Boolean(raw?.seen_report?.issue_url) || readPref(seenKey(), ["1"], "") === "1";
 
@@ -616,8 +616,7 @@ export function createApp(env) {
     const v = routerVerdict(raw || {});
     if (raw?.busy) return [false, "ui.need.router"];
     if (v.state === "unsupported") return [false, "ui.need.unsupported"];
-    if (v.state === "tested") return [true, ""];
-    if (v.state === "untested") return $("ackUntested").checked ? [true, ""] : [false, "ui.need.ack"];
+    if (v.state === "supported") return [true, ""];
     return manualDevice ? [true, ""] : [false, "ui.need.router"];
   }
 
@@ -677,20 +676,15 @@ export function createApp(env) {
         : layout?.checked
         ? t("ui.dev.layoutNone", { model: shortModel(closest), n: (layout.diffs || []).length })
         : t("ui.dev.layoutUnread");
-      const prof = profileOf(v.deviceId);
-      const tested = prof?.tested_firmwares?.length ? prof.tested_firmwares.join(", ") : prof?.stock_firmware;
-      const testedText = v.state === "tested" ? t("ui.dev.testedYes")
-        : v.state === "untested" && tested ? t("ui.dev.testedNo", { list: tested }) : t("ui.dev.testedNa");
+      const statusText = v.state === "supported" ? t("ui.dev.statusSupported")
+        : v.state === "unsupported" ? t("ui.dev.statusUnsupported") : t("ui.dev.statusUnknown");
       setHTML("routerDevice", [
         [t("ui.dev.model"), `<b>${esc(v.deviceId ? modelName(v.deviceId) : t("common.unknown"))}</b>`],
         [t("ui.dev.firmware"), `<span class="mono">${esc(root.firmware || "")}</span>`],
         [t("ui.dev.layout"), esc(layoutText)],
-        [t("ui.dev.tested"), esc(testedText)],
+        [t("ui.dev.status"), esc(statusText)],
       ].map(([k, val]) => `<dt>${esc(k)}</dt><dd>${val}</dd>`).join(""));
     }
-    hide($("untestedBox"), v.state !== "untested");
-    if (v.state === "untested") setText("untestedBody", t("ui.v.untestedBody", { model: shortModel(v.deviceId) }));
-    else $("ackUntested").checked = false;
     hide($("unsupportedBox"), v.state !== "unsupported");
     if (v.state === "unsupported") {
       setText("diffExpectHead", t("ui.v.colExpect", { model: shortModel(layout.closest) }));
@@ -906,13 +900,11 @@ export function createApp(env) {
     const opted = reportService && $("shareResultChk").checked;
     if (opted && !sent && !shareTried && !st.busy) sendSuccess();
     const sending = shareSending || (opted && !sent && !pending && !sr?.error && shareTried);
-    const fw = stockFirmware();
-    const untested = fw && !(raw.stock_root?.verified_firmware ?? raw.stock_firmware_verified);
-    let text = untested ? t("ui.share.askUntested", { fw, model: modelName(selectedDevice()) }) : t("ui.share.ask");
+    let text = t("ui.share.ask");
     if (sent) text = t("ui.share.sent");
     else if (sending) text = t("ui.share.sending");
     else if (pending) text = t("ui.share.waiting");
-    else if (sr?.error) text = `${t("ui.share.failed")} ${untested ? t("ui.share.askUntested", { fw, model: modelName(selectedDevice()) }) : ""}`.trim();
+    else if (sr?.error) text = t("ui.share.failed");
     setText("doneShareText", text);
     hide($("btnSendSuccess"), !reportService || sent || sending);
     $("btnSendSuccess").disabled = Boolean(st.busy);
@@ -1231,7 +1223,6 @@ export function createApp(env) {
     }
     on("shareResultChk", "change", () => { setReports($("shareResultChk").checked); render(); });
     on("btnSendSuccess", "click", () => { $("btnSendSuccess").disabled = true; sendSuccess(); render(); });
-    on("ackUntested", "change", render);
     on("manualModelChk", "change", () => { setManual($("manualModelChk").checked); render(); });
     on("deviceProfileSelect", "change", () => {
       manualDevice = true;

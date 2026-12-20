@@ -96,7 +96,7 @@ func TestSendReportsTheIssueOrTheRelayError(t *testing.T) {
 	}
 }
 
-func TestNewSeenDescribesOnlyNewFirmwareOrLayouts(t *testing.T) {
+func TestNewSeenDescribesOnlyUnsupportedLayouts(t *testing.T) {
 	parts := []backup.MTDPartition{{MTD: "mtd0", Name: "0:SBL1", Size: 262144, EraseSize: 65536}, {MTD: "mtd12", Name: "cfg param", Size: 2097152, EraseSize: 131072}}
 	unsupported := &backup.RouterLayout{Checked: true, Closest: "mf289f", Diffs: make([]backup.LayoutDiff, 3), Partitions: parts}
 	got, err := NewSeen(unsupported, "BD_MF287PROV1.0.0B04", false, "1.2.0")
@@ -106,11 +106,11 @@ func TestNewSeenDescribesOnlyNewFirmwareOrLayouts(t *testing.T) {
 	if got.Kind != "seen" || got.Verdict != VerdictUnsupported || got.Closest != "mf289f" || got.Differences != 3 || got.Partitions[1].Name != "cfg_param" || got.DeviceID != "" {
 		t.Fatalf("unsupported: %+v", got)
 	}
-	untested := &backup.RouterLayout{Checked: true, Match: true, DeviceID: "mf286d", Partitions: parts}
-	if got, err = NewSeen(untested, "BD_MF286DV1.0.0B21", false, "1.2.0"); err != nil || got.Verdict != VerdictUntested || got.Model != "ZTE MF286D" {
-		t.Fatalf("untested: %+v %v", got, err)
+	matched := &backup.RouterLayout{Checked: true, Match: true, DeviceID: "mf286d", Partitions: parts}
+	if _, err = NewSeen(matched, "BD_MF286DV1.0.0B21", false, "1.2.0"); err == nil {
+		t.Fatal("report built for a matching supported layout with another carrier firmware")
 	}
-	if _, err = NewSeen(untested, "Nordic_MF286D_B14", true, "1.2.0"); err == nil {
+	if _, err = NewSeen(matched, "Nordic_MF286D_B14", true, "1.2.0"); err == nil {
 		t.Fatal("report built for a tested firmware on a known layout")
 	}
 	for _, layout := range []*backup.RouterLayout{nil, {Error: "read failed"}, {Checked: true}} {

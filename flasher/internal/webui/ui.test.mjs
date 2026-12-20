@@ -52,7 +52,7 @@ const PARTS = [
   { partition: "mtd17", expected_name: "rootfs", expected_size: 30408704, is_nand: true },
 ];
 const FIRMWARE = { mf289f: "CR_VDFDEMF289FV1.0.0B08", mf286d: "Nordic_MF286D_B14" };
-const TESTED_FIRMWARES = { mf289f: ["CR_VDFDEMF289FV1.0.0B08", "CR_VDFDEMF289FV1.0.0B11"], mf286d: ["Nordic_MF286D_B14"] };
+const TESTED_FIRMWARES = { mf289f: ["CR_VDFDEMF289FV1.0.0B08", "CR_VDFDEMF289FV1.0.0B11"], mf286d: ["Nordic_MF286D_B14", "CR_TIMITMF286DV1.0.0B14"] };
 const PROFILES = ["mf289f", "mf286d"].map((id) => ({ id, model: `ZTE ${id.toUpperCase()}`, stock_firmware: FIRMWARE[id], tested_firmwares: TESTED_FIRMWARES[id], partitions: PARTS, art_mtd: 9, rootfs_mtd: 17 }));
 
 async function start(state, { responses = {}, timers = null, storage = null } = {}) {
@@ -128,29 +128,22 @@ async function toRun(env, state) {
 
 // ---------- setup screens ----------
 
-test("router verdicts gate the setup: tested, untested with consent, unsupported never", async () => {
-  const { $, push, click, change, hidden, requests } = await start({ gates: {} });
+test("router verdicts gate the setup: supported layouts proceed, unsupported never", async () => {
+  const { $, push, click, hidden, requests } = await start({ gates: {} });
   assert.equal($("btnNext").disabled, true);
   push({ gates: {}, stock_root: tested, router_layout: layoutOK() });
   assert.equal($("btnNext").disabled, false);
-  assert.equal(hidden("untestedBox"), true);
+  assert.match($("routerDevice").innerHTML, /supported/);
 
-  const untested = { ...tested, device_id: "", firmware: "BD_MF286DV1.0.0B21", verified_firmware: false };
-  push({ gates: {}, stock_root: untested, router_layout: layoutOK("mf286d") });
+  // Any carrier firmware whose flash layout matches a supported profile proceeds without an extra gate.
+  const otherCarrier = { ...tested, device_id: "", firmware: "CR_TIMITMF286DV1.0.0B14", verified_firmware: false };
+  push({ gates: {}, stock_root: otherCarrier, router_layout: layoutOK("mf286d") });
   assert.equal($("deviceProfileSelect").value, "mf286d");
-  assert.equal(hidden("untestedBox"), false);
-  assert.match($("routerDevice").innerHTML, /not with this firmware yet/);
-  assert.equal($("btnNext").disabled, true);
-  $("ackUntested").checked = true;
-  change("ackUntested");
   assert.equal($("btnNext").disabled, false);
-
-  // Untested MF289F firmware lists all tested firmwares for the profile.
-  push({ gates: {}, stock_root: { ...tested, device_id: "", firmware: "CR_PLMF289FV1.0.0B03", verified_firmware: false }, router_layout: layoutOK("mf289f") });
-  assert.match($("routerDevice").innerHTML, /CR_VDFDEMF289FV1\.0\.0B08, CR_VDFDEMF289FV1\.0\.0B11/);
+  assert.match($("routerDevice").innerHTML, /matches the MF286D profile exactly/);
 
   const diffs = [{ mtd: "mtd12", expected_name: "cfg-param", expected_size: 4194304, found_name: "cfg-param", found_size: 2097152 }];
-  push({ gates: {}, stock_root: untested, router_layout: { checked: true, match: false, closest: "mf289f", diffs } });
+  push({ gates: {}, stock_root: otherCarrier, router_layout: { checked: true, match: false, closest: "mf289f", diffs } });
   assert.equal(hidden("unsupportedBox"), false);
   assert.match($("diffRows").innerHTML, /mtd12/);
   assert.equal($("btnNext").disabled, true);
@@ -398,7 +391,7 @@ test("a verified install sends one success report when opted in, else offers Git
   const b = await start(done);
   await flush();
   assert.equal(b.requests.filter(([u]) => u === "/api/report/success").length, 0, "no service, nothing sent");
-  assert.match(b.$("doneShareText").textContent, /BD_MF286DV1\.0\.0B21 isn’t on the tested list/);
+  assert.match(b.$("doneShareText").textContent, /Did it work\?/);
   assert.equal(b.hidden("btnSendSuccess"), true);
   assert.match(b.$("doneGithubLink").href, /template=compatibility_report\.yml&title=.*Works.*&report=.*it%20worked/);
 
@@ -465,20 +458,19 @@ test("a ticked layout report goes out when the user leaves the step or closes th
   await flush();
   assert.equal(seen(c, "send"), 0, "unticked: never sent");
 
-  // Untested firmware: Continue is the way out of this step.
-  const untested = { ...unknown, stock_root: { ...unknown.stock_root, firmware: "BD_MF286DV1.0.0B21" }, router_layout: { ...layoutOK("mf286d"), partitions: unknown.router_layout.partitions } };
-  const d = await start(untested, { responses: service(untested) });
+  // A matching layout needs no seen report even with another carrier firmware.
+  const otherCarrier = { ...unknown, stock_root: { ...unknown.stock_root, firmware: "BD_MF286DV1.0.0B21" }, router_layout: { ...layoutOK("mf286d"), partitions: unknown.router_layout.partitions } };
+  const d = await start(otherCarrier, { responses: service(otherCarrier) });
   await flush();
-  d.$("ackUntested").checked = true;
-  d.change("ackUntested");
+  assert.equal(d.hidden("seenRow"), true, "nothing to send when the layout matches a supported profile");
   d.click("btnNext");
   await flush();
-  assert.equal(seen(d, "send"), 1);
+  assert.equal(seen(d, "send"), 0);
 
   const testedState = { gates: {}, stock_root: tested, router_layout: { ...layoutOK(), partitions: unknown.router_layout.partitions } };
   const e = await start(testedState, { responses: service(testedState) });
   await flush();
-  assert.equal(e.hidden("seenRow"), true, "nothing to send for a tested router");
+  assert.equal(e.hidden("seenRow"), true, "nothing to send for a supported router");
   const f = await start(unknown);
   await flush();
   f.listeners.pagehide();
@@ -694,14 +686,15 @@ test("the autopilot pauses for both writes and never returns a write action", ()
   assert.equal(RUN_TASKS.filter((x) => x.you === "confirm").length, 2);
 });
 
-test("router verdicts: layout decides the model, firmware decides tested", () => {
+test("router verdicts: flash layout decides support and model", () => {
   const root = { firmware: "X", verified_firmware: false, root: true };
   assert.deepEqual(routerVerdict({}), { state: "none", deviceId: "" });
   assert.deepEqual(routerVerdict({ router_access: { failed: true } }), { state: "noaccess", deviceId: "" });
-  assert.deepEqual(routerVerdict({ stock_root: root, router_layout: { checked: true, match: true, device_id: "mf286d" } }), { state: "untested", deviceId: "mf286d" });
-  assert.equal(routerVerdict({ stock_root: { ...root, verified_firmware: true, device_id: "mf289f" }, router_layout: { checked: true, match: true, device_id: "mf289f" } }).state, "tested");
+  assert.deepEqual(routerVerdict({ stock_root: root, router_layout: { checked: true, match: true, device_id: "mf286d" } }), { state: "supported", deviceId: "mf286d" });
+  assert.deepEqual(routerVerdict({ stock_root: { ...root, verified_firmware: true, device_id: "mf289f" }, router_layout: { checked: true, match: true, device_id: "mf289f" } }), { state: "supported", deviceId: "mf289f" });
   assert.equal(routerVerdict({ stock_root: { ...root, verified_firmware: true }, router_layout: { checked: true, match: false } }).state, "unsupported");
   assert.equal(routerVerdict({ stock_root: root }).state, "unknown");
+  assert.equal(routerVerdict({ stock_root: { ...root, verified_firmware: true, device_id: "mf289f" } }).state, "unknown");
 });
 
 // ---------- static consistency ----------

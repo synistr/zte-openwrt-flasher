@@ -905,9 +905,6 @@ func AuditBackupBytesForProfile(profile device.Profile, uboot, art, rootfs []byt
 	if !rep.IsUBoot201207 {
 		rep.Warnings = append(rep.Warnings, fmt.Sprintf("U-Boot 2012.07 banner not detected in mtd%02d.bin — verify bootloader compatibility before flashing.", profile.UBootMTD))
 	}
-	if profile.ID == device.MF289F && !rep.IsVodafoneDE {
-		rep.Warnings = append(rep.Warnings, fmt.Sprintf("Vodafone DE build marker (VDFDE_CPE) not found in mtd%02d.bin — non-DE regional firmwares may differ.", profile.UBootMTD))
-	}
 
 	art2gPopulated := !isAllFF(art[0x1000 : 0x1000+256])
 	art5gPopulated := !isAllFF(art[0x5000 : 0x5000+256])

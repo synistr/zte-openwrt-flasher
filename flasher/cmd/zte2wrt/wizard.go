@@ -81,11 +81,10 @@ type wizardApp struct {
 	hooks                     wizardHooks
 	stockClient               stockroot.Executor
 	sshClient                 stage2.SSHExecutor
-	lastProbe                 *stockroot.ProbeReport
-	lastInstall               *stage2.SysupgradeRunResult
-	usedBuildrootWiFi         bool
-	untestedFirmwareConfirmed bool
-	seenAsked                 bool
+	lastProbe         *stockroot.ProbeReport
+	lastInstall       *stage2.SysupgradeRunResult
+	usedBuildrootWiFi bool
+	seenAsked         bool
 }
 
 func parseWizardStartStep(raw string) (int, error) {
@@ -346,42 +345,19 @@ func (w *wizardApp) probeStock(ctx context.Context) error {
 	if err := device.CheckStockModel(w.opts.deviceID, rep.DeviceID, rep.Firmware); err != nil {
 		return fmt.Errorf("%s: %w", w.tr("Falsches Geräteprofil", "Device profile mismatch"), err)
 	}
-	if rep.VerifiedFirmware {
-		w.log("stockroot", fmt.Sprintf(w.tr("%s bestätigt: %s", "%s confirmed: %s"), rep.Firmware, rep.Identity))
-		if stockroot.IsMF286DNordicB14(rep.Firmware) {
-			w.log("stockroot", w.tr(
-				"Hinweis zum MF286D-Modem: ZTE2WRT lässt die Modemfirmware unverändert. Mit Nordic B14 ist unter OpenWrt ein QMI-Problem bekannt; empfohlen wird Nordic B12. Siehe "+stockroot.MF286DModemWikiURL,
-				"MF286D modem note: ZTE2WRT leaves the modem firmware unchanged. Nordic B14 has a known QMI issue under OpenWrt; Nordic B12 is recommended instead. See "+stockroot.MF286DModemWikiURL,
-			))
-		}
-		return nil
-	}
-	w.log("stockroot", fmt.Sprintf(w.tr(
-		"WARNUNG: Ungetestete Originalfirmware %q (%s). Exakte Geräteprofil-, MTD-, UBI- und Stock-FIT-Prüfungen laufen vor jedem Schreibzugriff.",
-		"WARNING: untested stock firmware %q (%s). Exact device-profile, MTD, UBI, and stock-FIT checks run before any write.",
-	), rep.Firmware, rep.Identity))
-	if !w.untestedFirmwareConfirmed {
-		ok, confirmErr := w.confirm(w.tr(
-			"Trotzdem fortfahren und den Ablauf auf dieser ungetesteten Firmware versuchen?",
-			"Continue anyway and attempt on this untested firmware?",
+	w.log("stockroot", fmt.Sprintf(w.tr("%s erkannt: %s", "%s detected: %s"), rep.Firmware, rep.Identity))
+	if stockroot.IsMF286DNordicB14(rep.Firmware) {
+		w.log("stockroot", w.tr(
+			"Hinweis zum MF286D-Modem: ZTE2WRT lässt die Modemfirmware unverändert. Mit Nordic B14 ist unter OpenWrt ein QMI-Problem bekannt; empfohlen wird Nordic B12. Siehe "+stockroot.MF286DModemWikiURL,
+			"MF286D modem note: ZTE2WRT leaves the modem firmware unchanged. Nordic B14 has a known QMI issue under OpenWrt; Nordic B12 is recommended instead. See "+stockroot.MF286DModemWikiURL,
 		))
-		if confirmErr != nil {
-			return confirmErr
-		}
-		if !ok {
-			return errors.New(w.tr(
-				"Abgebrochen wegen ungetesteter Originalfirmware",
-				"Aborted due to untested stock firmware",
-			))
-		}
-		w.untestedFirmwareConfirmed = true
 	}
 	return nil
 }
 
 // offerSeenReport asks once per run whether to send the firmware name and
-// partition table of a router with untested firmware or an unknown flash
-// layout; Enter sends it. A failure here never stops the run.
+// partition table of a router whose flash layout matches no supported profile;
+// Enter sends it. A failure here never stops the run.
 func (w *wizardApp) offerSeenReport(ctx context.Context, client transport.Runner, rep *stockroot.ProbeReport) {
 	if w.opts.reportURL == "" || w.seenAsked || w.hooks.readLayout == nil {
 		return
@@ -391,14 +367,10 @@ func (w *wizardApp) offerSeenReport(ctx context.Context, client transport.Runner
 		return
 	}
 	w.seenAsked = true
-	if payload.Verdict == report.VerdictUnsupported {
-		fmt.Fprintln(w.stdout, w.tr(
-			"\nDie Flash-Aufteilung dieses Routers passt zu keinem unterstützten Profil.",
-			"\nThis router's flash layout matches no supported profile.",
-		))
-	} else {
-		fmt.Fprintf(w.stdout, w.tr("\n%s ist für den %s noch nicht getestet.\n", "\n%s hasn't been tested on the %s yet.\n"), rep.Firmware, payload.Model)
-	}
+	fmt.Fprintln(w.stdout, w.tr(
+		"\nDie Flash-Aufteilung dieses Routers passt zu keinem unterstützten Profil.",
+		"\nThis router's flash layout matches no supported profile.",
+	))
 	fmt.Fprintln(w.stdout, w.tr(
 		"Anonym, damit die Unterstützung ergänzt werden kann. Keine MAC-Adresse, IMEI, Seriennummer oder Passwörter.",
 		"Anonymous, so support can be added. No MAC address, IMEI, serial number or password.",

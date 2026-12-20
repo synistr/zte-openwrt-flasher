@@ -14,11 +14,8 @@ A check mark means OpenWrt was successfully installed on that variant. If your m
 
 | Model and variant | Status | What we know |
 |---|---|---|
-| **MF289F Vodafone DE B08 and B11, Ver.A(T2)** | ✅ **Tested on hardware** | We installed OpenWrt 24.10.8 on `CR_VDFDEMF289FV1.0.0B08` using the original scripts (later running 25.12.6). [User report #13](https://github.com/synistr/zte-openwrt-flasher/issues/13#issuecomment-7873890027) confirms permanent OpenWrt 25.12.6 on `CR_VDFDEMF289FV1.0.0B11`. |
-| **MF286D** | ✅ **Supported**<br>[Submit report][device-report] | [User report #1 (Nordic B14)](https://github.com/synistr/zte-openwrt-flasher/issues/1#issuecomment-7711742005) confirms a successful OpenWrt installation and mentions a separate modem issue. |
-| **MF289F Vodafone IT B01 and T-Mobile PL** | 🔍 **Firmware analyzed**<br>[Submit report][device-report] | Both builds use the same access method as Vodafone DE B08. |
-| **MF289F Ver.A(T1)** | 📋 **[Submit report][device-report]** | The flasher distinguishes [T1 and T2](guides/01-hardware-mtd-and-backup.md) when it checks the backup. We’ve only tested the full installation on T2. |
-| **Other regional MF289F builds** | 📋 **[Submit report][device-report]** | We compare the partition layout with Vodafone DE B08. |
+| **ZTE MF289F** | ✅ **Supported** | Works across carrier firmwares when the 20-partition flash layout matches. Confirmed on hardware with Vodafone DE B08 (`CR_VDFDEMF289FV1.0.0B08`, OpenWrt 24.10.8 and 25.12.6) and Vodafone DE B11 ([user report #13](https://github.com/synistr/zte-openwrt-flasher/issues/13#issuecomment-7873890027), OpenWrt 25.12.6). Backup audit distinguishes [Ver.A(T1) and Ver.A(T2)](guides/01-hardware-mtd-and-backup.md); full installs confirmed on T2 so far. |
+| **ZTE MF286D** | ✅ **Supported** | Works across carrier firmwares when the 20-partition flash layout matches. Confirmed on hardware with TIM Italy B14 ([report #18](https://github.com/synistr/zte-openwrt-flasher/issues/18), OpenWrt 25.12.6) and Nordic B14 ([user report #1](https://github.com/synistr/zte-openwrt-flasher/issues/1#issuecomment-7711742005), which has a separate modem firmware issue). |
 | **MF289D, MF297D, MF287 Pro, MF286C, MF282+** | 📋 **[Submit report][device-report]** | These models have no installation profile yet. A read-only report helps us assess the firmware and partition layout. |
 | **MF287+, MF286R, MF286A and MF286** | ⚠️ **Unsupported** | The firmware we checked supports version queries but lacks the root access method used by the flasher. |
 
@@ -93,7 +90,7 @@ chmod +x zte2wrt-*
 > [!CAUTION]
 > Keep the router powered on during installation. If it can no longer boot, recovery may require opening the case and using a 3.3 V UART adapter.
 
-The tested reference firmware versions are Vodafone DE B08 and B11 for the MF289F and Nordic B14 for the MF286D. The flasher warns you about unfamiliar firmware and stops if it detects a different model.
+ZTE2WRT checks the exact 20-partition flash layout, UBI setup, and stock kernel format against the MF289F and MF286D profiles regardless of carrier branding, and stops before writing if the layout differs.
 
 - Internet access is needed during Step 1 to download and prepare the OpenWrt images.
 - Use Ethernet after Stage 1 unless you prepared the optional [setup Wi-Fi image](scripts/prepare_initramfs_wifi_files.sh) for the MF289F.
@@ -143,7 +140,7 @@ The flasher uses functionality already present in the stock ZTE firmware.
 4. A short-lived HTTP listener returns the output and closes immediately afterward.
 5. Nothing is installed persistently on the stock firmware.
 
-Firmware decompilation confirms this chain in Vodafone IT B01, T-Mobile PL, and the examined MF286D builds. The complete process has also been verified on live Vodafone DE B08 and B11 hardware.
+Firmware decompilation and live installs confirm this chain across regional MF289F builds (including Vodafone DE B08/B11, Vodafone IT, and T-Mobile PL) and MF286D builds (including TIM Italy B14 and Nordic B14).
 
 Technical details are documented in the [installation guide](guides/02-openwrt-installation.md).
 

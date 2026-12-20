@@ -117,31 +117,31 @@ func NewNoAccess(firmware, reason, toolVersion string) (Seen, error) {
 	return Seen{Kind: "seen", ToolVersion: toolVersion, Verdict: VerdictNoAccess, Firmware: fw, Reason: reason}, nil
 }
 
-// NewSeen builds the early report from the router check. It refuses a tested
-// firmware on a known layout (nothing new) and an unread layout.
-func NewSeen(layout *backup.RouterLayout, firmware string, tested bool, toolVersion string) (Seen, error) {
+// NewSeen builds the early report from the router check. It only reports
+// routers whose flash layout matches no supported profile.
+func NewSeen(layout *backup.RouterLayout, firmware string, _ bool, toolVersion string) (Seen, error) {
 	if layout == nil || !layout.Checked || len(layout.Partitions) == 0 {
 		return Seen{}, fmt.Errorf("the flash layout was not read")
 	}
-	if layout.Match && tested {
-		return Seen{}, fmt.Errorf("this firmware is already tested")
+	if layout.Match {
+		return Seen{}, fmt.Errorf("this router matches a supported profile")
 	}
 	parts := layout.Partitions
 	if len(parts) > 40 {
 		parts = parts[:40]
 	}
-	out := Seen{Kind: "seen", ToolVersion: toolVersion, Firmware: Firmware(firmware), Partitions: make([]backup.MTDPartition, len(parts))}
+	out := Seen{
+		Kind:        "seen",
+		ToolVersion: toolVersion,
+		Verdict:     VerdictUnsupported,
+		Closest:     layout.Closest,
+		Differences: len(layout.Diffs),
+		Firmware:    Firmware(firmware),
+		Partitions:  make([]backup.MTDPartition, len(parts)),
+	}
 	for i, p := range parts {
 		p.Name = partitionName(p.Name)
 		out.Partitions[i] = p
-	}
-	if layout.Match {
-		out.Verdict, out.DeviceID, out.Model = VerdictUntested, layout.DeviceID, layout.DeviceID
-		if p, ok := device.ByID(layout.DeviceID); ok {
-			out.Model = p.Model
-		}
-	} else {
-		out.Verdict, out.Closest, out.Differences = VerdictUnsupported, layout.Closest, len(layout.Diffs)
 	}
 	return out, nil
 }

@@ -815,26 +815,27 @@ func (s *Server) handleStockProbe(w http.ResponseWriter, r *http.Request) {
 		s.State.mu.Lock()
 		s.State.routerLayout = layout
 		s.State.routerAccess = nil
-		// A seen report belongs to one firmware and verdict; forget it for another router.
-		verdict := report.VerdictUnsupported
-		if layout.Match {
-			verdict = report.VerdictUntested
+		// A seen report only applies to unsupported layouts; clear it for matching routers.
+		if layout.Checked && !layout.Match {
+			s.State.syncSeenStateLocked(report.Firmware(rep.Firmware) + "|" + report.VerdictUnsupported)
+		} else {
+			s.State.syncSeenStateLocked("")
 		}
-		s.State.syncSeenStateLocked(report.Firmware(rep.Firmware) + "|" + verdict)
 		s.State.mu.Unlock()
 		s.recordStockRoot(rep)
 		s.logRouterLayout(en, layout)
-		if rep.VerifiedFirmware {
+		if layout.Match {
 			s.State.Log("ok", "stockroot", fmt.Sprintf(tr(en,
 				"%s bestätigt, Root-Zugriff aktiv: %s",
 				"%s confirmed, root access active: %s",
 			), rep.Firmware, rep.Identity))
 			s.logNordicB14Note(en, rep)
-		} else {
+		} else if !layout.Checked {
 			s.State.Log("warn", "stockroot", fmt.Sprintf(tr(en,
-				"Ungetestete Firmware %q, Root-Zugriff aktiv: %s. Du kannst trotzdem fortfahren; exakte MTD-, UBI- und Stock-FIT-Prüfungen bleiben aktiv.",
-				"Untested firmware %q, root access active: %s. You can still continue; exact MTD, UBI, and stock FIT checks remain enforced.",
+				"Firmware %q erkannt, Root-Zugriff aktiv: %s (Flash-Aufteilung noch nicht geprüft; exakte Profil-, MTD-, UBI- und Stock-FIT-Prüfungen bleiben aktiv).",
+				"Firmware %q detected, root access active: %s (flash layout not checked yet; exact profile, MTD, UBI, and stock FIT checks remain enforced).",
 			), rep.Firmware, rep.Identity))
+			s.logNordicB14Note(en, rep)
 		}
 		s.State.finishTask(nil)
 	}()
@@ -1004,14 +1005,11 @@ func (s *Server) handleBackupAutoStart(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		if !rep.VerifiedFirmware {
-			s.State.Log("warn", "stockroot", fmt.Sprintf(tr(en,
-				"Ungetestete Firmware %q; fahre mit Backup und exakter Profilprüfung fort.",
-				"Untested firmware %q; continuing with backup and exact profile validation.",
-			), rep.Firmware))
-		} else {
-			s.logNordicB14Note(en, rep)
-		}
+		s.State.Log("info", "stockroot", fmt.Sprintf(tr(en,
+			"Stock-Firmware %q, Root-Zugriff aktiv: %s",
+			"Stock firmware %q, root access active: %s",
+		), rep.Firmware, rep.Identity))
+		s.logNordicB14Note(en, rep)
 		manifest, bErr := backup.RunRelayBackup(ctx, client, cfg.LocalIP, cfg.RouterIP, dir,
 			func(p backup.Progress) {
 				s.State.mu.Lock()
@@ -1517,12 +1515,10 @@ func (s *Server) handleStage1AutoRun(w http.ResponseWriter, r *http.Request) {
 			s.State.finishTask(err)
 			return
 		}
-		if !rep.VerifiedFirmware {
-			s.State.Log("warn", "stockroot", fmt.Sprintf(tr(en,
-				"Ungetestete Firmware %q; exakte MTD-, UBI- und Stock-FIT-Prüfungen bleiben aktiv.",
-				"Untested firmware %q; exact MTD, UBI, and stock FIT checks remain enforced.",
-			), rep.Firmware))
-		}
+		s.State.Log("info", "stockroot", fmt.Sprintf(tr(en,
+			"Stock-Firmware %q, Root-Zugriff aktiv: %s",
+			"Stock firmware %q, root access active: %s",
+		), rep.Firmware, rep.Identity))
 		if req.Mode == stage1.ModeExecute {
 			if err := s.State.protectWrite(ctx); err != nil {
 				s.State.finishTask(err)

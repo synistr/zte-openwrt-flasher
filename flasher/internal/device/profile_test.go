@@ -53,6 +53,9 @@ func TestProfileLookup(t *testing.T) {
 	if q, ok := ByStockFirmware("CR_VDFDEMF289FV1.0.0B11"); !ok || q.ID != MF289F {
 		t.Fatalf("expected Vodafone DE B11 to match MF289F, got %+v ok=%v", q, ok)
 	}
+	if q, ok := ByStockFirmware("CR_TIMITMF286DV1.0.0B14"); !ok || q.ID != MF286D {
+		t.Fatalf("expected TIM IT B14 to match MF286D, got %+v ok=%v", q, ok)
+	}
 	if _, ok := ByStockFirmware(""); ok {
 		t.Fatal("empty firmware matched a profile")
 	}

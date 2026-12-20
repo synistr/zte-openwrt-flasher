@@ -333,21 +333,14 @@ func (o *stockCLIFlags) probeStockTarget(ctx context.Context, lang string, clien
 	if err != nil {
 		return nil, err
 	}
-	if rep.VerifiedFirmware {
-		fmt.Fprintf(stderr, trLang(lang,
-			"[zte2wrt] %s bei %s bestätigt: %s\n",
-			"[zte2wrt] Confirmed %s at %s: %s\n"),
-			rep.Firmware, rep.RouterIP, rep.Identity)
-		if stockroot.IsMF286DNordicB14(rep.Firmware) {
-			fmt.Fprintln(stderr, trLang(lang,
-				"[zte2wrt] Hinweis zum MF286D-Modem: ZTE2WRT lässt die Modemfirmware unverändert. Mit Nordic B14 ist unter OpenWrt ein QMI-Problem bekannt; empfohlen wird Nordic B12. Siehe "+stockroot.MF286DModemWikiURL,
-				"[zte2wrt] MF286D modem note: ZTE2WRT leaves the modem firmware unchanged. Nordic B14 has a known QMI issue under OpenWrt; Nordic B12 is recommended instead. See "+stockroot.MF286DModemWikiURL))
-		}
-	} else {
-		fmt.Fprintf(stderr, trLang(lang,
-			"[zte2wrt] WARNUNG: Ungetestete Firmware %q bei %s (%s); fahre mit exakten Geräteprofil-/MTD-/UBI-/FIT-Prüfungen fort\n",
-			"[zte2wrt] WARNING: untested firmware %q at %s (%s); continuing with exact device-profile/MTD/UBI/FIT checks\n"),
-			rep.Firmware, rep.RouterIP, rep.Identity)
+	fmt.Fprintf(stderr, trLang(lang,
+		"[zte2wrt] %s bei %s erkannt: %s\n",
+		"[zte2wrt] Detected %s at %s: %s\n"),
+		rep.Firmware, rep.RouterIP, rep.Identity)
+	if stockroot.IsMF286DNordicB14(rep.Firmware) {
+		fmt.Fprintln(stderr, trLang(lang,
+			"[zte2wrt] Hinweis zum MF286D-Modem: ZTE2WRT lässt die Modemfirmware unverändert. Mit Nordic B14 ist unter OpenWrt ein QMI-Problem bekannt; empfohlen wird Nordic B12. Siehe "+stockroot.MF286DModemWikiURL,
+			"[zte2wrt] MF286D modem note: ZTE2WRT leaves the modem firmware unchanged. Nordic B14 has a known QMI issue under OpenWrt; Nordic B12 is recommended instead. See "+stockroot.MF286DModemWikiURL))
 	}
 	return rep, nil
 }
@@ -481,11 +474,8 @@ func cmdRoot(args []string, stdout, stderr io.Writer) int {
 			"ERROR: target check: %v\n"), err)
 		return 1
 	}
-	if !stockroot.IsVerifiedFirmware(firmware) {
-		fmt.Fprintf(stderr, trLang(lang,
-			"[zte2wrt] WARNUNG: Ungetestete Firmware %q; fahre mit strikten Profilprüfungen fort\n",
-			"[zte2wrt] WARNING: untested firmware %q; continuing with strict profile checks\n"),
-			firmware)
+	if firmware != "" {
+		fmt.Fprintf(stderr, "[zte2wrt] %s\n", firmware)
 	}
 
 	var (

@@ -636,6 +636,17 @@ func TestAuditBackupBytes(t *testing.T) {
 		t.Fatalf("unexpected audit report: %+v", rep)
 	}
 
+	// Non-Vodafone-DE MF289F builds (e.g. PL/IT) with U-Boot 2012.07 must pass without carrier warnings.
+	m6Other := bytes.Repeat([]byte{0xff}, 786432)
+	copy(m6Other[100:], []byte("U-Boot 2012.07 [IPQ4019] PL_CPE bootipq\x00"))
+	otherRep, err := AuditBackupBytes(m6Other, m9, m17)
+	if err != nil {
+		t.Fatalf("AuditBackupBytes non-DE MF289F failed: %v", err)
+	}
+	if len(otherRep.Warnings) != 0 {
+		t.Fatalf("non-DE MF289F with U-Boot 2012.07 should not warn: %v", otherRep.Warnings)
+	}
+
 	// Blank ART must be rejected
 	blank9 := bytes.Repeat([]byte{0xff}, 524288)
 	if _, err := AuditBackupBytes(m6, blank9, m17); err == nil {

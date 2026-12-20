@@ -113,10 +113,11 @@ func TestSeenReportSendsOnceForUntestedOrUnknownRouters(t *testing.T) {
 	if snap := st.Snapshot(); snap.SeenReport == nil || snap.SeenReport.IssueURL == "" {
 		t.Fatalf("state = %+v", snap.SeenReport)
 	}
-	// The same firmware with a matching layout is a different verdict, so it is sent again.
+	// Any router whose layout matches a supported profile needs no seen report,
+	// even if its carrier firmware string is not in the tested list.
 	set(true, false)
-	if rec := doAuthedJSON(t, srv, http.MethodPost, "/api/report/seen", map[string]any{}); rec.Code != http.StatusOK || len(got) != 2 || got[1].Verdict != report.VerdictUntested {
-		t.Fatalf("untested: %d, sent %+v", rec.Code, got)
+	if rec := doAuthedJSON(t, srv, http.MethodPost, "/api/report/seen", map[string]any{}); rec.Code != http.StatusConflict || len(got) != 1 {
+		t.Fatalf("matching layout should not send seen report: %d, sent %+v", rec.Code, got)
 	}
 }
 

@@ -114,6 +114,7 @@ var mf286d = Profile{
 	ID: MF286D, Model: "ZTE MF286D", StockFirmware: "Nordic_MF286D_B14",
 	TestedFirmwares: []string{
 		"Nordic_MF286D_B14",
+		"CR_TIMITMF286DV1.0.0B14",
 	},
 	OpenWrtBoard: "zte,mf286d", OpenWrtProfile: "zte_mf286d", FITCompatible: "zte,mf286d",
 	RootfsMTD: 9, ARTMTD: 1, MacMTD: 2, ConfigMTD: 4, WebMTD: 8, UBootMTD: 18,

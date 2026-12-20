@@ -575,33 +575,11 @@ func TestWizardLocalOfficialInitramfsUsesEthernetGuidance(t *testing.T) {
 	}
 }
 
-func TestWizardUntestedFirmwarePromptsAndAllowsContinueOrAbort(t *testing.T) {
-	abortInput := strings.Join([]string{
-		"",   // router IP
-		"",   // local IP
-		"no", // decline untested firmware
-		"",
-	}, "\n")
-	trAbort := newWizardTestRunWithOpts(t, wizardOptions{
-		fromStep:       "stage1",
-		lang:           "en",
-		initramfsPath:  "initramfs.itb",
-		sysupgradePath: "sysupgrade.bin",
-		backupDir:      "existing-backup",
-	}, abortInput)
-	trAbort.stock.firmware = "CR_VDFITMF289F1V1.0.0B10"
-	if err := trAbort.app.execute(context.Background()); err == nil || !strings.Contains(err.Error(), "Aborted due to untested stock firmware") {
-		t.Fatalf("expected abort on declined untested firmware, got %v", err)
-	}
-	if len(trAbort.stage1Mode) != 0 {
-		t.Fatalf("stage1 must not run when untested firmware is declined: %v", trAbort.stage1Mode)
-	}
-
+func TestWizardContinuesWithOtherCarrierFirmwareWithoutExtraPrompt(t *testing.T) {
 	contInput := strings.Join([]string{
 		"",    // backup: create automatically
 		"",    // router IP
 		"",    // local IP
-		"yes", // confirm untested firmware once
 		"yes", // Stage 1 write
 		"yes", // Stage 1 reboot
 		"",    // Enter after reboot
@@ -617,22 +595,18 @@ func TestWizardUntestedFirmwarePromptsAndAllowsContinueOrAbort(t *testing.T) {
 	}, contInput)
 	trCont.stock.firmware = "CR_VDFITMF289F1V1.0.0B10"
 	if err := trCont.app.execute(context.Background()); err != nil {
-		t.Fatalf("expected wizard to continue after user confirmed untested firmware: %v\nstdout=%s\nstderr=%s", err, trCont.stdout.String(), trCont.stderr.String())
+		t.Fatalf("expected wizard to continue on another carrier firmware: %v\nstdout=%s\nstderr=%s", err, trCont.stdout.String(), trCont.stderr.String())
 	}
-	if !strings.Contains(trCont.stderr.String(), "WARNING: untested stock firmware") {
-		t.Fatalf("expected untested firmware warning on stderr, got:\n%s", trCont.stderr.String())
-	}
-	if strings.Count(trCont.stdout.String(), "Continue anyway and attempt on this untested firmware?") != 1 {
-		t.Fatalf("expected untested firmware prompt exactly once, got:\n%s", trCont.stdout.String())
+	if strings.Contains(trCont.stdout.String(), "untested firmware") {
+		t.Fatalf("unexpected untested firmware prompt:\n%s", trCont.stdout.String())
 	}
 }
 
 func TestWizardEmitsSupportReportOnBackupPartitionMismatch(t *testing.T) {
 	input := strings.Join([]string{
-		"",    // backup: create automatically
-		"",    // router IP
-		"",    // local IP
-		"yes", // confirm untested firmware
+		"", // backup: create automatically
+		"", // router IP
+		"", // local IP
 		"",
 	}, "\n")
 	tr := newWizardTestRunWithOpts(t, wizardOptions{
@@ -877,11 +851,14 @@ func TestWizardOffersTheSuccessReportOnlyForItsOwnVerifiedInstall(t *testing.T) 
 
 func TestWizardOffersTheSeenReportOnceForNewFirmware(t *testing.T) {
 	parts := []backup.MTDPartition{{MTD: "mtd0", Name: "0:SBL1", Size: 262144, EraseSize: 65536}}
-	setup := func(t *testing.T, firmware, input, reportURL string) (*wizardTestRun, *[]report.Seen) {
+	setup := func(t *testing.T, firmware string, match bool, input, reportURL string) (*wizardTestRun, *[]report.Seen) {
 		tr := newWizardTestRunWithOpts(t, wizardOptions{lang: "en", reportURL: reportURL}, input)
 		tr.stock.firmware = firmware
 		tr.app.hooks.readLayout = func(context.Context, transport.Runner) *backup.RouterLayout {
-			return &backup.RouterLayout{Checked: true, Match: true, DeviceID: device.MF289F, Partitions: parts}
+			if match {
+				return &backup.RouterLayout{Checked: true, Match: true, DeviceID: device.MF289F, Partitions: parts}
+			}
+			return &backup.RouterLayout{Checked: true, Match: false, Closest: device.MF289F, Diffs: make([]backup.LayoutDiff, 2), Partitions: parts}
 		}
 		sent := &[]report.Seen{}
 		tr.app.hooks.sendReport = func(_ context.Context, _ string, p any) *report.Result {
@@ -890,28 +867,29 @@ func TestWizardOffersTheSeenReportOnceForNewFirmware(t *testing.T) {
 		}
 		return tr, sent
 	}
-	const untested = "CR_VDFITMF289F1V1.0.0B10"
+	const unknownRouter = "BD_MF287PROV1.0.0B04"
 
-	// Router IP, local IP, send: Enter (yes), untested firmware: yes.
-	tr, sent := setup(t, untested, "\n\n\nyes\n", "https://relay.example/report")
+	// Unsupported layout: Router IP, local IP, send: Enter (yes).
+	tr, sent := setup(t, unknownRouter, false, "\n\n\n", "https://relay.example/report")
 	for i := 0; i < 2; i++ {
 		if err := tr.app.probeStock(t.Context()); err != nil {
 			t.Fatal(err)
 		}
 	}
 	out := tr.stdout.String()
-	if len(*sent) != 1 || (*sent)[0].Verdict != report.VerdictUntested || (*sent)[0].Firmware != untested || !strings.Contains(out, "Sent: https://github.com/x/y/issues/8") ||
+	if len(*sent) != 1 || (*sent)[0].Verdict != report.VerdictUnsupported || (*sent)[0].Firmware != unknownRouter || !strings.Contains(out, "Sent: https://github.com/x/y/issues/8") ||
 		strings.Count(out, "Send firmware name and partition table?") != 1 {
 		t.Fatalf("sent %+v\n%s", *sent, out)
 	}
-	if tr, sent = setup(t, untested, "\n\nno\nyes\n", "https://relay.example/report"); tr.app.probeStock(t.Context()) != nil || len(*sent) != 0 {
+	if tr, sent = setup(t, unknownRouter, false, "\n\nno\n", "https://relay.example/report"); tr.app.probeStock(t.Context()) != nil || len(*sent) != 0 {
 		t.Fatalf("sent after no: %+v", *sent)
 	}
-	tr, sent = setup(t, "CR_VDFDEMF289FV1.0.0B08", "\n\n", "https://relay.example/report")
+	// Any carrier firmware whose layout matches a supported profile needs no seen report.
+	tr, sent = setup(t, "CR_VDFITMF289F1V1.0.0B10", true, "\n\n", "https://relay.example/report")
 	if err := tr.app.probeStock(t.Context()); err != nil || len(*sent) != 0 || strings.Contains(tr.stdout.String(), "partition table") {
-		t.Fatalf("asked about a tested router: %v %+v\n%s", err, *sent, tr.stdout.String())
+		t.Fatalf("asked about a matching profile router: %v %+v\n%s", err, *sent, tr.stdout.String())
 	}
-	if tr, sent = setup(t, untested, "\n\nyes\n", ""); tr.app.probeStock(t.Context()) != nil || len(*sent) != 0 {
+	if tr, sent = setup(t, unknownRouter, false, "\n\n", ""); tr.app.probeStock(t.Context()) != nil || len(*sent) != 0 {
 		t.Fatalf("sent with reports off: %+v", *sent)
 	}
 }
