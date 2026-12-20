@@ -131,46 +131,34 @@ jobs:
             CURRENT_REF="${TAG}^{commit}"
           fi
           PREVIOUS_TAG="$(git describe --tags --abbrev=0 "${CURRENT_REF}^" 2>/dev/null || true)"
+          CHANGES="$(
+            if [[ -n "$PREVIOUS_TAG" ]]; then
+              git log --no-merges --reverse --pretty='- %s (`%h`)' "${PREVIOUS_TAG}..${CURRENT_REF}"
+            else
+              git log --no-merges --reverse --max-count=20 --pretty='- %s (`%h`)' "$CURRENT_REF"
+            fi | grep -Ev '^- (docs:|Set version |Release v|Update Web UI .*screenshots)' || true
+          )"
+          if [[ -z "$CHANGES" ]]; then
+            CHANGES="$(git log --no-merges --reverse --max-count=10 --pretty='- %s (`%h`)' "${PREVIOUS_TAG:+${PREVIOUS_TAG}..}${CURRENT_REF}")"
+          fi
           {
-            echo "## ZTE2WRT ${TAG}"
-            echo ""
-            echo "Single static binaries for migrating the ZTE MF289F or MF286D to OpenWrt without UART. We tested the original installation scripts on an MF289F Vodafone DE B08 Ver.A(T2). For the MF286D profile, a user [reported a successful installation on Nordic B14](https://github.com/synistr/zte-openwrt-flasher/issues/1#issuecomment-7711742005) and a separate modem issue. No external runtime dependencies (no Python, no dumpimage, no external SSH client)."
+            echo "Single static binaries for installing OpenWrt on ZTE MF289F and MF286D without UART. Run directly for the Web UI or pass \`wizard\` for the terminal workflow."
             echo ""
             echo "### What's changed"
             echo ""
+            echo "$CHANGES"
             if [[ -n "$PREVIOUS_TAG" ]]; then
-              git log --no-merges --reverse --pretty='- %s (`%h`)' "${PREVIOUS_TAG}..${CURRENT_REF}"
               echo ""
-              echo "[Full changes](https://github.com/${GITHUB_REPOSITORY}/compare/${PREVIOUS_TAG}...${TAG})"
-            else
-              git log --no-merges --reverse --max-count=20 --pretty='- %s (`%h`)' "$CURRENT_REF"
+              echo "[Full changelog](https://github.com/${GITHUB_REPOSITORY}/compare/${PREVIOUS_TAG}...${TAG})"
             fi
             echo ""
-            echo "### OpenWrt images"
+            echo "<details><summary>SHA256SUMS</summary>"
             echo ""
-            echo "Release checks cover official images for both models and custom MF289F images on OpenWrt 24.10.8 and 25.12.6. For the ASU \`openwrt:section\` error on 25.12.6, the flasher retries once with the full package name and verifies the result."
-            echo ""
-            echo "### Downloads"
-            echo ""
-            echo "| Platform | File |"
-            echo "|---|---|"
-            echo "| Windows (x64) | \`zte2wrt-windows-amd64.exe\` |"
-            echo "| Windows (ARM64) | \`zte2wrt-windows-arm64.exe\` |"
-            echo "| macOS (Apple Silicon) | \`zte2wrt-darwin-arm64\` |"
-            echo "| macOS (Intel) | \`zte2wrt-darwin-amd64\` |"
-            echo "| Linux (x86_64, static) | \`zte2wrt-linux-amd64\` |"
-            echo "| Linux (ARM64, static) | \`zte2wrt-linux-arm64\` |"
-            echo ""
-            echo "### Quick start"
-            echo ""
-            echo "- Browser UI (default): run the binary directly (on macOS/Linux: \`chmod +x zte2wrt-* && ./zte2wrt-*\`)."
-            echo "- Guided terminal workflow: pass \`wizard\` (supports \`--from stage2\` / \`--from postinstall\` and \`--lang en|de\`)."
-            echo "- Verify your download against \`SHA256SUMS\` before running."
-            echo ""
-            echo "### Checksums (\`SHA256SUMS\`)"
             echo '```'
             cat dist/SHA256SUMS
             echo '```'
+            echo ""
+            echo "</details>"
           } > "$NOTES_FILE"
 
           if gh release view "$TAG" >/dev/null 2>&1; then
