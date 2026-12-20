@@ -2,7 +2,7 @@
 
 **Install OpenWrt over your local network without opening the case, soldering, or connecting a UART adapter.**
 
-[Deutsche Version](README.de.md) · [Download latest release](https://github.com/synistr/zte-openwrt-flasher/releases/latest) · [Compatibility](#compatibility) · [Get started](#download-and-run) · [Report an issue](https://github.com/synistr/zte-openwrt-flasher/issues)
+[Deutsche Version](README.de.md) · [Download latest release](https://github.com/synistr/zte-openwrt-flasher/releases/latest) · [Get started](#download-and-run) · [Report an issue](https://github.com/synistr/zte-openwrt-flasher/issues)
 
 ZTE2WRT is a single OpenWrt installer for the ZTE LTE router family. The **MF289F** and **MF286D** are the first two models with device profiles.
 
