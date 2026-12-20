@@ -207,7 +207,6 @@ For serial recovery, see the OpenWrt UART and TFTP guides for the [MF289F](https
 - [Hardware, partitions, and backup](guides/01-hardware-mtd-and-backup.md)
 - [Manual OpenWrt installation for the MF289F](guides/02-openwrt-installation.md)
 - [Wi-Fi, LTE, and post-installation setup](guides/03-wifi-lte-and-post-install.md)
-- [Pitfalls and lessons learned](guides/04-pitfalls-and-lessons-learned.md)
 - [Flasher commands and development](flasher/README.md)
 
 Provided for educational use and for owners maintaining or migrating their own ZTE hardware.

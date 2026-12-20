@@ -207,7 +207,6 @@ Für die serielle Wiederherstellung gibt es die OpenWrt-Anleitungen für UART un
 - [Hardware, Partitionen und Backup](guides/01-hardware-mtd-and-backup.md)
 - [Manuelle OpenWrt-Installation für den MF289F](guides/02-openwrt-installation.md)
 - [WLAN, LTE und Einrichtung nach der Installation](guides/03-wifi-lte-and-post-install.md)
-- [Fallstricke und Erkenntnisse](guides/04-pitfalls-and-lessons-learned.md)
 - [Flasher-Befehle und Entwicklung](flasher/README.md)
 
 Bereitgestellt für Bildungszwecke und für Besitzer, die ihre eigene ZTE-Hardware warten oder migrieren.
