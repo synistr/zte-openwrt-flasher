@@ -35,7 +35,6 @@ const en = {
   "status.ready": "Ready",
   "status.running": "Running",
   "status.connected": "Connected",
-  "status.connectedUntested": "Connected (untested firmware)",
   "status.oneOfTwo": "1 of 2 ready",
   "status.backupDone": "20 of 20 verified",
   "status.backupCount": "{n} of {total}",
@@ -207,7 +206,6 @@ const en = {
   "audit.variant": "Hardware variant: {v}",
 
   "probe.firmware": "Firmware {fw}",
-  "probe.untested": "Firmware {fw} is untested",
   "probe.root": "Root access confirmed",
   "probe.noRoot": "No root access",
   "probe.via": "Connected via {transport} to {ip}",
@@ -411,7 +409,6 @@ const en = {
   "rep.failed": "Failed",
   "rep.notRun": "Not run",
   "rep.modemNote": "Modem note",
-  "rep.untestedFirmwareWarn": "Untested firmware. You can attempt backup and preflight; exact device-profile, MTD, UBI, and stock-FIT checks remain enforced.",
   "rep.nordicB14Note": `Nordic B14 detected. ZTE2WRT does not modify modem firmware, and B14 has a known QMI issue under OpenWrt. See the <a href="${MF286D_WIKI}" target="_blank" rel="noopener">OpenWrt Wiki</a>.`,
 
   "toast.copied": "Copied to clipboard.",
@@ -452,7 +449,6 @@ const de = {
   "status.ready": "Bereit",
   "status.running": "Läuft",
   "status.connected": "Verbunden",
-  "status.connectedUntested": "Verbunden (ungetestete Firmware)",
   "status.oneOfTwo": "1 von 2 bereit",
   "status.backupDone": "20 von 20 geprüft",
   "status.backupCount": "{n} von {total}",
@@ -624,7 +620,6 @@ const de = {
   "audit.variant": "Hardware-Variante: {v}",
 
   "probe.firmware": "Firmware {fw}",
-  "probe.untested": "Firmware {fw} ist ungetestet",
   "probe.root": "Root-Zugriff bestätigt",
   "probe.noRoot": "Kein Root-Zugriff",
   "probe.via": "Verbunden über {transport} mit {ip}",
@@ -828,7 +823,6 @@ const de = {
   "rep.failed": "Fehlgeschlagen",
   "rep.notRun": "Nicht ausgeführt",
   "rep.modemNote": "Modem-Hinweis",
-  "rep.untestedFirmwareWarn": "Ungetestete Firmware. Du kannst Backup und Preflight versuchen; exakte Geräteprofil-, MTD-, UBI- und Stock-FIT-Prüfungen bleiben aktiv.",
   "rep.nordicB14Note": `Nordic B14 erkannt. ZTE2WRT ändert die Modemfirmware nicht; mit B14 ist unter OpenWrt ein QMI-Problem bekannt. Siehe <a href="${MF286D_WIKI}" target="_blank" rel="noopener">OpenWrt-Wiki</a>.`,
 
   "toast.copied": "In die Zwischenablage kopiert.",

@@ -889,6 +889,15 @@ func TestWizardOffersTheSeenReportOnceForNewFirmware(t *testing.T) {
 	if err := tr.app.probeStock(t.Context()); err != nil || len(*sent) != 0 || strings.Contains(tr.stdout.String(), "partition table") {
 		t.Fatalf("asked about a matching profile router: %v %+v\n%s", err, *sent, tr.stdout.String())
 	}
+	// A matching MF286D layout on another carrier firmware catches a wrong --device right in probeStock.
+	trMismatch := newWizardTestRunWithOpts(t, wizardOptions{deviceID: device.MF289F, lang: "en"}, "\n\n")
+	trMismatch.stock.firmware = "CR_H3GUKMF286DV1.0.0B05"
+	trMismatch.app.hooks.readLayout = func(context.Context, transport.Runner) *backup.RouterLayout {
+		return &backup.RouterLayout{Checked: true, Match: true, DeviceID: device.MF286D, Partitions: parts}
+	}
+	if err := trMismatch.app.probeStock(t.Context()); err == nil || !strings.Contains(err.Error(), "mf286d") {
+		t.Fatalf("expected early model mismatch from layout detection, got %v", err)
+	}
 	if tr, sent = setup(t, unknownRouter, false, "\n\n", ""); tr.app.probeStock(t.Context()) != nil || len(*sent) != 0 {
 		t.Fatalf("sent with reports off: %+v", *sent)
 	}

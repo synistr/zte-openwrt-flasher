@@ -146,7 +146,7 @@ go test -race -v ./...
 Test coverage across packages:
 
 - **Stock root transport in internal/stockroot:** Emulates the exact 2049-byte request and 1025-byte response protocol, auto-enables factory mode via `CHANGE_MODE` when TCP 3535 is closed, flags untested builds with `VerifiedFirmware=false` instead of blocking, verifies binary output and hashes, and executes a real shell script with chunked curl output.
-- **CLI and wizard in cmd/zte2wrt:** Covers the guided wizard flow, untested-firmware warning and confirmation prompt (decline-to-abort and confirm-to-continue), local Buildroot Wi-Fi initramfs selection, Stage 1 to Stage 2 wait and retry handoff, post-install settle retries, `--from` resume paths, safe abort before any Stage 1 write without confirmation, and `stage1` and `stage2` flag safety gates.
+- **CLI and wizard in cmd/zte2wrt:** Covers the guided wizard flow, model-based layout detection and early mismatch checks across carrier builds, local Buildroot Wi-Fi initramfs selection, Stage 1 to Stage 2 wait and retry handoff, post-install settle retries, `--from` resume paths, safe abort before any Stage 1 write without confirmation, and `stage1` and `stage2` flag safety gates.
 - **Device support report in internal/support:** Covers MAC and secret redaction, section parsing, Markdown formatting, prefilled GitHub issue URLs, and workspace file saving.
 - **Stage 2 in internal/stage2** covers the order of OpenWrt image and platform checks, preflight failures that preserve stock, space before and after removal, and retry after a failed platform test.
 - **Web UI API in internal/webui:** Covers the automatic root probe, manual and auto-triggered support reports on MTD mismatches, Stage 1 gates, execution results, and reboot authorization.

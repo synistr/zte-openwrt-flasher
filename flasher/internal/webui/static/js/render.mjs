@@ -97,16 +97,14 @@ export function defaultsBox(t, res, fallbackVersion) {
 
 export function stockRoot(t, r, activeDeviceID) {
   const conflict = Boolean(r.device_id && r.device_id !== activeDeviceID);
-  const untested = r.verified_firmware === false;
   const nordicB14 = (r.firmware || "").trim() === "Nordic_MF286D_B14";
   const fw = r.firmware || t("common.unknown");
-  const title = conflict ? t("status.modelMismatch", { model: r.device_id }) : untested ? t("status.connectedUntested") : t("status.connected");
-  return result(conflict || untested ? "warn" : "ok", title, "",
+  const title = conflict ? t("status.modelMismatch", { model: r.device_id }) : t("status.connected");
+  return result(conflict ? "warn" : "ok", title, "",
     checks([
-      [untested ? "warn" : "ok", esc(t(untested ? "probe.untested" : "probe.firmware", { fw }))],
+      ["ok", esc(t("probe.firmware", { fw }))],
       r.root ? ["ok", `${esc(t("probe.root"))} <span class="muted">${esc(r.identity || "")}</span>`] : ["bad", esc(t("probe.noRoot"))],
       ["neutral", esc(t("probe.via", { transport: r.transport || "?", ip: r.router_ip || "?" }))],
-      untested && ["warn", esc(t("rep.untestedFirmwareWarn"))],
       nordicB14 && ["warn", `<strong>${esc(t("rep.modemNote"))}:</strong> ${t("rep.nordicB14Note")}`],
     ])
   );

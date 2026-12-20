@@ -659,8 +659,10 @@ test("block reasons explain the first missing prerequisite", () => {
 
 test("result cards escape router output", () => {
   const t = (k, v) => `${k}${v ? JSON.stringify(v) : ""}`;
-  const out = R.stockRoot(t, { firmware: "<img src=x onerror=alert(1)>", root: true, identity: "<b>", transport: "x", router_ip: "y" }, "mf289f");
+  const out = R.stockRoot(t, { firmware: "<img src=x onerror=alert(1)>", verified_firmware: false, root: true, identity: "<b>", transport: "x", router_ip: "y" }, "mf289f");
   assert.doesNotMatch(out, /<img|<b>/);
+  assert.match(out, /status\.connected/);
+  assert.doesNotMatch(out, /untested/i);
   const log = R.logLine({ level: "error\"><script>", time: "1", step: "s", message: "<script>alert(1)</script>" });
   assert.doesNotMatch(log, /<script>/);
 });

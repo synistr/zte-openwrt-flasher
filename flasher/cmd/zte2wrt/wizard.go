@@ -340,8 +340,15 @@ func (w *wizardApp) probeStock(ctx context.Context) error {
 		w.offerNoAccessReport(ctx, client, err)
 		return err
 	}
+	var layout *backup.RouterLayout
+	if w.hooks.readLayout != nil {
+		layout = w.hooks.readLayout(ctx, client)
+		if layout != nil && layout.Match && rep.DeviceID == "" {
+			rep.DeviceID = layout.DeviceID
+		}
+	}
 	w.lastProbe = rep
-	w.offerSeenReport(ctx, client, rep)
+	w.offerSeenReport(ctx, layout, rep)
 	if err := device.CheckStockModel(w.opts.deviceID, rep.DeviceID, rep.Firmware); err != nil {
 		return fmt.Errorf("%s: %w", w.tr("Falsches Geräteprofil", "Device profile mismatch"), err)
 	}
@@ -358,11 +365,11 @@ func (w *wizardApp) probeStock(ctx context.Context) error {
 // offerSeenReport asks once per run whether to send the firmware name and
 // partition table of a router whose flash layout matches no supported profile;
 // Enter sends it. A failure here never stops the run.
-func (w *wizardApp) offerSeenReport(ctx context.Context, client transport.Runner, rep *stockroot.ProbeReport) {
-	if w.opts.reportURL == "" || w.seenAsked || w.hooks.readLayout == nil {
+func (w *wizardApp) offerSeenReport(ctx context.Context, layout *backup.RouterLayout, rep *stockroot.ProbeReport) {
+	if w.opts.reportURL == "" || w.seenAsked || layout == nil {
 		return
 	}
-	payload, err := report.NewSeen(w.hooks.readLayout(ctx, client), rep.Firmware, rep.VerifiedFirmware, webui.AppVersion)
+	payload, err := report.NewSeen(layout, rep.Firmware, rep.VerifiedFirmware, webui.AppVersion)
 	if err != nil {
 		return
 	}

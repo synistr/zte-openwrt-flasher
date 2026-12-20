@@ -801,7 +801,11 @@ func (s *Server) handleStockProbe(w http.ResponseWriter, r *http.Request) {
 			s.State.stockRoot = nil
 			s.State.routerLayout = nil
 			s.State.routerAccess = access
-			s.State.syncSeenStateLocked(report.Firmware(access.Firmware) + "|" + report.VerdictNoAccess)
+			if access.Reason == report.ReasonNoCallback {
+				s.State.syncSeenStateLocked("")
+			} else {
+				s.State.syncSeenStateLocked(report.Firmware(access.Firmware) + "|" + report.VerdictNoAccess)
+			}
 			s.State.mu.Unlock()
 			s.State.Log("error", "stockroot", tr(en, "Router-Prüfung fehlgeschlagen: ", "Router check failed: ")+pErr.Error())
 			s.logNoCallbackHint(en, pErr)

@@ -53,7 +53,7 @@ On stock Linux 3.14.77, gluebi also exposes the two UBI volumes inside mtd17 dyn
 
 ## 3. Full read-only backup of mtd0 to mtd19, 130 MiB
 
-Before modifying any flash partition, dump all 20 partitions and verify every single file. [ZTE2WRT](../flasher/README.md) automates this in Step 2 through the Web UI, the guided CLI wizard, or `zte2wrt backup`: if TCP 3535 is closed in normal mode, it enables factory mode automatically via the unauthenticated stock web API (`CHANGE_MODE`), reads `cr_version` through read-only chkSvr opcode 0xe6 (warning on untested builds instead of blocking), opens temporary root access through opcode 0xd1, and streams all 20 partitions to the PC. If you prefer minimal standalone tooling instead of the Go binary, use [scripts/mf289f_root.py](../scripts/mf289f_root.py) below (an already open root shell also works).
+Before modifying any flash partition, dump all 20 partitions and verify every single file. [ZTE2WRT](../flasher/README.md) automates this in Step 2 through the Web UI, the guided CLI wizard, or `zte2wrt backup`: if TCP 3535 is closed in normal mode, it enables factory mode automatically via the unauthenticated stock web API (`CHANGE_MODE`), reads `cr_version` through read-only chkSvr opcode 0xe6, opens temporary root access through opcode 0xd1, checks the exact 20-partition layout against the supported profiles, and streams all 20 partitions to the PC. If you prefer minimal standalone tooling instead of the Go binary, use [scripts/mf289f_root.py](../scripts/mf289f_root.py) below (an already open root shell also works).
 
 ### Dump commands
 
