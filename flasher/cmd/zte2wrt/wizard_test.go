@@ -593,7 +593,7 @@ func TestWizardContinuesWithOtherCarrierFirmwareWithoutExtraPrompt(t *testing.T)
 		initramfsPath:  "initramfs.itb",
 		sysupgradePath: "sysupgrade.bin",
 	}, contInput)
-	trCont.stock.firmware = "CR_VDFITMF289F1V1.0.0B10"
+	trCont.stock.firmware = "CR_VDFITMF289F1V1.0.0B01"
 	if err := trCont.app.execute(context.Background()); err != nil {
 		t.Fatalf("expected wizard to continue on another carrier firmware: %v\nstdout=%s\nstderr=%s", err, trCont.stdout.String(), trCont.stderr.String())
 	}
@@ -615,7 +615,7 @@ func TestWizardEmitsSupportReportOnBackupPartitionMismatch(t *testing.T) {
 		initramfsPath:  "initramfs.itb",
 		sysupgradePath: "sysupgrade.bin",
 	}, input)
-	tr.stock.firmware = "CR_VDFITMF289F1V1.0.0B10"
+	tr.stock.firmware = "CR_VDFITMF289F1V1.0.0B01"
 	tr.stock.runOut = strings.Join([]string{
 		"===MF289F_SEC:UNAME===",
 		"Linux MF289F 3.14.77 armv7l",
@@ -640,7 +640,7 @@ func TestWizardEmitsSupportReportOnBackupPartitionMismatch(t *testing.T) {
 	out := tr.stdout.String()
 	for _, want := range []string{
 		"### Device Support Report",
-		"CR_VDFITMF289F1V1.0.0B10 (untested)",
+		"CR_VDFITMF289F1V1.0.0B01 (untested)",
 		`mtd9: 02000000 00020000 "rootfs"`,
 		"https://github.com/synistr/zte-openwrt-flasher/issues/new",
 	} {
@@ -885,7 +885,7 @@ func TestWizardOffersTheSeenReportOnceForNewFirmware(t *testing.T) {
 		t.Fatalf("sent after no: %+v", *sent)
 	}
 	// Any carrier firmware whose layout matches a supported profile needs no seen report.
-	tr, sent = setup(t, "CR_VDFITMF289F1V1.0.0B10", true, "\n\n", "https://relay.example/report")
+	tr, sent = setup(t, "CR_VDFITMF289F1V1.0.0B01", true, "\n\n", "https://relay.example/report")
 	if err := tr.app.probeStock(t.Context()); err != nil || len(*sent) != 0 || strings.Contains(tr.stdout.String(), "partition table") {
 		t.Fatalf("asked about a matching profile router: %v %+v\n%s", err, *sent, tr.stdout.String())
 	}

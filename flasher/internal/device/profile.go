@@ -82,6 +82,9 @@ var mf289f = Profile{
 	TestedFirmwares: []string{
 		"CR_VDFDEMF289FV1.0.0B08",
 		"CR_VDFDEMF289FV1.0.0B11",
+		"CR_VDFITMF289F1V1.0.0B10",
+		"CR_VDFITMF289F1V1.0.0B15",
+		"CR_PLMF289FV1.0.0B03",
 	},
 	OpenWrtBoard: "zte,mf289f", OpenWrtProfile: "zte_mf289f", FITCompatible: "zte,mf289f",
 	RootfsMTD: 17, ARTMTD: 9, MacMTD: 10, ConfigMTD: 12, WebMTD: 16, UBootMTD: 6,
@@ -115,6 +118,8 @@ var mf286d = Profile{
 	TestedFirmwares: []string{
 		"Nordic_MF286D_B14",
 		"CR_TIMITMF286DV1.0.0B14",
+		"MF286D_Elisa1_B11",
+		"Nordic_MF286D_B11",
 	},
 	OpenWrtBoard: "zte,mf286d", OpenWrtProfile: "zte_mf286d", FITCompatible: "zte,mf286d",
 	RootfsMTD: 9, ARTMTD: 1, MacMTD: 2, ConfigMTD: 4, WebMTD: 8, UBootMTD: 18,
