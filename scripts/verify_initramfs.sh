@@ -12,7 +12,7 @@
 set -euo pipefail
 
 if [[ $# -ne 1 ]]; then
-    echo "Usage: $0 <openwrt-25.12.6-ipq40xx-generic-zte_mf289f-initramfs-zImage.itb>" >&2
+    echo "Usage: $0 <openwrt-25.12.7-ipq40xx-generic-zte_mf289f-initramfs-zImage.itb>" >&2
     exit 2
 fi
 

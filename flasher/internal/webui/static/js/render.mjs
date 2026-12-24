@@ -84,7 +84,7 @@ export function sysupgrade(t, r, modelName) {
 }
 
 export function defaultsBox(t, res, fallbackVersion) {
-  const ver = res.version || fallbackVersion || "25.12.6";
+  const ver = res.version || fallbackVersion || "25.12.7";
   const isAppend = res.packages_mode ? res.packages_mode === "append" : !ver.startsWith("24.10.");
   return `<div class="result result-info">
     <p>${esc(t("p1.render.open"))} <a href="${esc(res.firmware_selector_url)}" target="_blank" rel="noopener">OpenWrt ${esc(ver)} Firmware Selector ${ICON.external}</a></p>

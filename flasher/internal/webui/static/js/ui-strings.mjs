@@ -64,7 +64,7 @@ export const UI_EN = {
   "ui.version.rec": "Recommended",
   "ui.version.recSub": "The stable release ZTE2WRT is tested with",
   "ui.version.other": "Another release",
-  "ui.version.otherSub": "Enter a version number, for example 24.10.4",
+  "ui.version.otherSub": "Enter a version number. Releases before 25.12.7 have a known security hole.",
 
   "ui.wifi.title": "Wi-Fi",
   "ui.wifi.lead": "Built into your OpenWrt image, so Wi-Fi works right after the install.",
@@ -317,7 +317,7 @@ export const UI_DE = {
   "ui.version.rec": "Empfohlen",
   "ui.version.recSub": "Das stabile Release, mit dem ZTE2WRT getestet ist",
   "ui.version.other": "Anderes Release",
-  "ui.version.otherSub": "Versionsnummer eingeben, zum Beispiel 24.10.4",
+  "ui.version.otherSub": "Versionsnummer eingeben. Versionen vor 25.12.7 haben eine bekannte Sicherheitslücke.",
 
   "ui.wifi.title": "WLAN",
   "ui.wifi.lead": "Wird in dein OpenWrt-Image eingebaut, damit das WLAN direkt nach der Installation funktioniert.",

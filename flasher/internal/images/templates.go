@@ -12,22 +12,22 @@ import (
 )
 
 const (
-	DefaultOpenWrtVersion      = "25.12.6"
-	TargetOpenWrtVersion       = "25.12.6"
+	DefaultOpenWrtVersion      = "25.12.7"
+	TargetOpenWrtVersion       = DefaultOpenWrtVersion
 	TargetPlatform             = "ipq40xx/generic"
 	TargetProfile              = "zte_mf289f"
 	OfficialDownloadsRoot      = "https://downloads.openwrt.org/releases"
-	OfficialReleaseBaseURL     = "https://downloads.openwrt.org/releases/25.12.6/targets/ipq40xx/generic"
-	OfficialInitramfsFilename  = "openwrt-25.12.6-ipq40xx-generic-zte_mf289f-initramfs-zImage.itb"
-	OfficialSysupgradeFilename = "openwrt-25.12.6-ipq40xx-generic-zte_mf289f-squashfs-sysupgrade.bin"
+	OfficialReleaseBaseURL     = OfficialDownloadsRoot + "/" + DefaultOpenWrtVersion + "/targets/" + TargetPlatform
+	OfficialInitramfsFilename  = "openwrt-" + DefaultOpenWrtVersion + "-ipq40xx-generic-zte_mf289f-initramfs-zImage.itb"
+	OfficialSysupgradeFilename = "openwrt-" + DefaultOpenWrtVersion + "-ipq40xx-generic-zte_mf289f-squashfs-sysupgrade.bin"
 	OfficialASUBaseURL         = "https://sysupgrade.openwrt.org"
-	FirmwareSelectorURL        = "https://firmware-selector.openwrt.org/?version=25.12.6&target=ipq40xx%2Fgeneric&id=zte_mf289f"
+	FirmwareSelectorURL        = "https://firmware-selector.openwrt.org/?version=" + DefaultOpenWrtVersion + "&target=ipq40xx%2Fgeneric&id=zte_mf289f"
 	PlaceholderWPA2Key         = "CHANGE-ME-STRONG-WPA2-KEY"
 )
 
 var openwrtVersionRe = regexp.MustCompile(`^[0-9]{2}\.[0-9]{2}\.[0-9]+(-rc[0-9]+)?$`)
 
-// ValidateVersion validates an OpenWrt release version string (e.g. "25.12.6", "24.10.8").
+// ValidateVersion validates an OpenWrt release version string (e.g. "25.12.7", "24.10.8").
 // Empty input returns DefaultOpenWrtVersion.
 func ValidateVersion(v string) (string, error) {
 	v = strings.TrimSpace(v)
@@ -35,7 +35,7 @@ func ValidateVersion(v string) (string, error) {
 		return DefaultOpenWrtVersion, nil
 	}
 	if !openwrtVersionRe.MatchString(v) {
-		return "", fmt.Errorf("invalid OpenWrt version %q (expected e.g. 25.12.6 or 24.10.8)", v)
+		return "", fmt.Errorf("invalid OpenWrt version %q (expected e.g. 25.12.7 or 24.10.8)", v)
 	}
 	return v, nil
 }

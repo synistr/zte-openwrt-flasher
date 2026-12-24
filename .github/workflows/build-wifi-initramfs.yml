@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       openwrt_version:
-        description: "Official OpenWrt release tag without leading 'v' (e.g. 25.12.6 or 24.10.8)"
+        description: "Official OpenWrt release tag without leading 'v' (e.g. 25.12.7 or 24.10.8)"
         required: true
-        default: "25.12.6"
+        default: "25.12.7"
         type: string
       wifi_country:
         description: "2-letter Wi-Fi regulatory country code (e.g. DE, US, GB)"
@@ -64,7 +64,7 @@ jobs:
             echo "::add-mask::$WIFI_WPA2_KEY"
           fi
           if [[ ! "$OPENWRT_VERSION" =~ ^[0-9]{2}\.[0-9]{2}\.[0-9]+(-rc[0-9]+)?$ ]]; then
-            echo "ERROR: Invalid openwrt_version '$OPENWRT_VERSION' (expected e.g. 24.10.8 or 25.12.6)" >&2
+            echo "ERROR: Invalid openwrt_version '$OPENWRT_VERSION' (expected e.g. 24.10.8 or 25.12.7)" >&2
             exit 1
           fi
           echo "Target OpenWrt tag: v${OPENWRT_VERSION}"

@@ -62,7 +62,7 @@ async function start(state, { responses = {}, timers = null, storage = null } = 
     return els.get(id);
   };
   $("deviceProfileSelect").value = "mf289f";
-  $("openwrtVersionInput").value = "25.12.6";
+  $("openwrtVersionInput").value = "25.12.7";
   $("autoScrollChk").checked = true;
   $("wifiWPA2Key").type = "password";
   const requests = [];
@@ -190,7 +190,7 @@ for (const [old, model] of [["mf289f", "mf286d"], ["mf286d", "mf289f"]]) {
 }
 
 test("manual Firmware Selector box warns to append add-on packages on 25.12", async () => {
-  let res = { version: "25.12.6", packages_mode: "append", packages: "luci luci-ssl", script: "#!/bin/sh\n", firmware_selector_url: "https://firmware-selector.openwrt.org/" };
+  let res = { version: "25.12.7", packages_mode: "append", packages: "luci luci-ssl", script: "#!/bin/sh\n", firmware_selector_url: "https://firmware-selector.openwrt.org/" };
   const { $, click } = await start({ gates: {} }, { responses: { "/api/images/render-defaults": () => res } });
   click("btnRenderDefaults");
   await flush();
@@ -265,14 +265,14 @@ test("the guided run starts only safe actions and writes only on a click", async
   await flush();
   assert.deepEqual([requests.at(-1)[0], requests.at(-1)[1].confirm, requests.at(-1)[1].image_sha256], ["/api/stage2/flash", true, "b"]);
 
-  s = { ...s, stage2_result: { flash_initiated: true, device_id: "mf289f", openwrt_release: "25.12.6", image_md5: "m" } };
+  s = { ...s, stage2_result: { flash_initiated: true, device_id: "mf289f", openwrt_release: "25.12.7", image_md5: "m" } };
   settle(push, s);
   await flush();
   assert.equal(requests.at(-1)[0], "/api/stage2/wait-reboot");
   settle(push, s);
   await flush();
   assert.equal(requests.at(-1)[0], "/api/postinstall/verify");
-  s = { ...s, post_install: { all_healthy: true, is_permanent: true, device_id: "mf289f", openwrt_release: "25.12.6" } };
+  s = { ...s, post_install: { all_healthy: true, is_permanent: true, device_id: "mf289f", openwrt_release: "25.12.7" } };
   settle(push, s);
   assert.equal(hidden("panelDone"), false);
   assert.equal($("btnInstallWatchcat").disabled, false);
@@ -349,7 +349,7 @@ test("uncertain handoffs stay visible and are never shown as done", async () => 
   const state = {
     gates: {},
     sysupgrade: { device_id: "mf289f", md5: "abc", fit: {} },
-    stage2_result: { image_md5: "abc", flash_unconfirmed: true, sysupgrade_test_passed: true, device_id: "mf289f", openwrt_release: "25.12.6" },
+    stage2_result: { image_md5: "abc", flash_unconfirmed: true, sysupgrade_test_passed: true, device_id: "mf289f", openwrt_release: "25.12.7" },
     post_install: { first_boot_pending: true, all_healthy: false, device_id: "mf289f" },
   };
   const { $, push, hidden } = await start(state);
@@ -358,7 +358,7 @@ test("uncertain handoffs stay visible and are never shown as done", async () => 
   assert.match($("drawerReports").innerHTML, /first boot/i);
   push({ ...state, stage2_result: { ...state.stage2_result, cleanup_unconfirmed: true, flash_unconfirmed: false }, post_install: undefined });
   assert.equal(hidden("panelDone"), true);
-  push({ ...state, post_install: { all_healthy: true, is_permanent: true, device_id: "mf289f", openwrt_release: "25.12.6", warnings: ["Wi-Fi inactive on radio0"] } });
+  push({ ...state, post_install: { all_healthy: true, is_permanent: true, device_id: "mf289f", openwrt_release: "25.12.7", warnings: ["Wi-Fi inactive on radio0"] } });
   assert.equal(hidden("panelDone"), false);
   assert.match($("doneTitle").textContent, /with notes/);
   assert.match($("drawerReports").innerHTML, /radio0/);
@@ -368,8 +368,8 @@ test("the MF286D done screen offers no core tuning", async () => {
   const fw = { ...tested, device_id: "", firmware: "BD_MF286DV1.0.0B21", verified_firmware: false };
   const { hidden } = await start({
     gates: {}, stock_root: fw, router_layout: layoutOK("mf286d"),
-    stage2_result: { flash_initiated: true, device_id: "mf286d", openwrt_release: "25.12.6" },
-    post_install: { all_healthy: true, is_permanent: true, device_id: "mf286d", openwrt_release: "25.12.6" },
+    stage2_result: { flash_initiated: true, device_id: "mf286d", openwrt_release: "25.12.7" },
+    post_install: { all_healthy: true, is_permanent: true, device_id: "mf286d", openwrt_release: "25.12.7" },
   });
   assert.equal(hidden("panelDone"), false);
   assert.equal(hidden("btnInstallIRQ"), true, "the MF286D needs no core tuning");
@@ -378,8 +378,8 @@ test("the MF286D done screen offers no core tuning", async () => {
 test("a verified install sends one success report when opted in, else offers GitHub", async () => {
   const done = {
     gates: {}, stock_root: { ...tested, device_id: "", firmware: "BD_MF286DV1.0.0B21", verified_firmware: false }, router_layout: layoutOK("mf286d"),
-    stage2_result: { flash_initiated: true, device_id: "mf286d", openwrt_release: "25.12.6" },
-    post_install: { all_healthy: true, is_permanent: true, device_id: "mf286d", openwrt_release: "25.12.6" },
+    stage2_result: { flash_initiated: true, device_id: "mf286d", openwrt_release: "25.12.7" },
+    post_install: { all_healthy: true, is_permanent: true, device_id: "mf286d", openwrt_release: "25.12.7" },
   };
   const withService = { "/api/state": { device_profiles: PROFILES, partitions: PARTS, state: done, report_service: true } };
   const a = await start(done, { responses: withService });
@@ -594,7 +594,7 @@ test("see what's sent shows the exact report, or the known fields before an inst
   const text = b.$("sharePeekText").textContent;
   assert.match(text, /"kind": "works"/);
   assert.match(text, /"firmware": "CR_VDFDEMF289FV1\.0\.0B08"/);
-  assert.match(text, /"openwrt_release": "25\.12\.6"/);
+  assert.match(text, /"openwrt_release": "25\.12\.7"/);
   assert.match(text, /"warnings": "<number of notes from the final check>"/);
   assert.equal(b.requests.filter(([u]) => u === "/api/report/success").length, 0);
 

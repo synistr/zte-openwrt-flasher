@@ -512,7 +512,7 @@ func (w *wizardApp) prepareImages(ctx context.Context, needInitramfs, needSysupg
 			return version, nil
 		}
 		for {
-			raw, err := w.line(w.tr("OpenWrt-Version (z. B. 25.12.6 oder 24.10.8)", "OpenWrt version (e.g. 25.12.6 or 24.10.8)"), images.DefaultOpenWrtVersion)
+			raw, err := w.line(w.tr("OpenWrt-Version (Versionen vor 25.12.7 haben eine bekannte Sicherheitslücke)", "OpenWrt version (releases before 25.12.7 have a known security hole)"), images.DefaultOpenWrtVersion)
 			if err != nil {
 				return "", err
 			}

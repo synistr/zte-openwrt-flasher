@@ -41,7 +41,7 @@ MTD17_SIZE = 0x1D00000  # 30,408,704 bytes (29 MiB)
 MIN_HEADROOM = 10 * 1024 * 1024  # 10 MiB
 MAX_IMAGE_BYTES = 32 * 1024 * 1024
 MAX_EXPANDED_ARCHIVE_BYTES = 64 * 1024 * 1024
-CUSTOM_RELEASES = {"24.10.8": "opkg", "25.12.6": "apk-mbedtls"}
+CUSTOM_RELEASES = {"24.10.8": "opkg", "25.12.6": "apk-mbedtls", "25.12.7": "apk-mbedtls"}
 # Both MF289F profiles require the same device packages. The base check also
 # accepts alternative providers, while the documented selection requests these.
 PROFILE_SELECTION = {

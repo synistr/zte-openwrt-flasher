@@ -34,7 +34,7 @@ class StandaloneChecks(unittest.TestCase):
 
     def test_every_documented_package_is_required(self):
         self.assertEqual(ADDITIONS, verifier.CUSTOM_ADDITIONS)
-        for version, manager, selection in [("24.10.8", "opkg", PROFILE_24), ("25.12.6", "apk", PROFILE_25)]:
+        for version, manager, selection in [("24.10.8", "opkg", PROFILE_24), ("25.12.7", "apk", PROFILE_25)]:
             installed = selection | DEPENDENCIES
             verifier.check_base_packages(installed, manager)
             verifier.check_selection(installed, version, version, ())
@@ -47,19 +47,19 @@ class StandaloneChecks(unittest.TestCase):
         installed = (PROFILE_25 - {"libgcc", "libustream-mbedtls", "nftables"}) | DEPENDENCIES
         installed.update({"libgcc1", "libustream-mbedtls20201210", "nftables-json", "htop"})
         verifier.check_base_packages(installed, "apk")
-        verifier.check_selection(installed, "25.12.6", "25.12.6", ("htop", "libgcc"))
+        verifier.check_selection(installed, "25.12.7", "25.12.7", ("htop", "libgcc"))
         for item in ["missing-package", "-dropbear", "", "two names"]:
             with self.subTest(item=item), self.assertRaises(RuntimeError):
-                verifier.check_selection(installed, "25.12.6", "25.12.6", (item,))
+                verifier.check_selection(installed, "25.12.7", "25.12.7", (item,))
         with self.assertRaisesRegex(RuntimeError, "Expected custom"):
-            verifier.check_selection(installed, "25.12.6", "24.10.8", ())
+            verifier.check_selection(installed, "25.12.7", "24.10.8", ())
 
     def test_custom_build_and_base_image_are_distinct(self):
         installed = (PROFILE_25 | DEPENDENCIES) - {"watchcat", "luci-app-watchcat"}
         verifier.check_base_packages(installed, "apk")
-        verifier.check_selection(installed, "25.12.6", None, ())
+        verifier.check_selection(installed, "25.12.7", None, ())
         with self.assertRaisesRegex(RuntimeError, "luci-app-watchcat, watchcat"):
-            verifier.check_selection(installed, "25.12.6", "25.12.6", ())
+            verifier.check_selection(installed, "25.12.7", "25.12.7", ())
         with self.assertRaisesRegex(RuntimeError, "dropbear"):
             verifier.check_base_packages(installed - {"dropbear"}, "apk")
 
@@ -68,7 +68,7 @@ class StandaloneChecks(unittest.TestCase):
         alternate.update({"dnsmasq-full", "wpad-openssl"})
         verifier.check_base_packages(alternate, "apk")
         with self.assertRaisesRegex(RuntimeError, "dnsmasq, wpad-basic-mbedtls"):
-            verifier.check_selection(alternate, "25.12.6", "25.12.6", ())
+            verifier.check_selection(alternate, "25.12.7", "25.12.7", ())
 
     def test_first_boot_script(self):
         verifier.check_defaults(self.defaults, required=False, expected=None)

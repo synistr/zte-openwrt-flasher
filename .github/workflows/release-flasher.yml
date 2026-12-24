@@ -97,7 +97,7 @@ jobs:
           MF289F_RUN_ASU_INTEGRATION: "1"
         run: |
           set -euo pipefail
-          for version in 24.10.8 25.12.6; do
+          for version in 24.10.8 25.12.7; do
             MF289F_ASU_VERSION="$version" go test -count=1 -run '^TestRealASUCustomBuildIfEnabled$' -v ./internal/images
           done
 

@@ -51,7 +51,7 @@ export function createApp(env) {
   let method = "auto";
   let wifiOn = true;
   let versionMode = "rec";
-  let targetVersion = "25.12.6";
+  let targetVersion = "25.12.7";
   let manualDevice = false;
   let renderedDefaults = null;
   // Reports
