@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -307,17 +308,17 @@ func TestProbeRecognizesNordicMF286DB14(t *testing.T) {
 	}
 }
 
-func TestProbeAcceptsVodafoneITB10(t *testing.T) {
-	const itB10 = "CR_VDFITMF289F1V1.0.0B10"
-	fake := startFakeChkSvr(t, itB10, func(script string) ([]byte, int, error) {
+func TestProbeAcceptsUntestedFirmware(t *testing.T) {
+	const untested = "CR_VDFITMF289F1V1.0.0B01"
+	fake := startFakeChkSvr(t, untested, func(script string) ([]byte, int, error) {
 		return []byte("uid=0(admin) gid=0(admin)\n"), 0, nil
 	})
 	rep, err := testClient(fake.port).Probe(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !rep.Root || rep.Firmware != itB10 || rep.VerifiedFirmware {
-		t.Fatalf("unexpected IT B10 probe report: %+v", rep)
+	if !rep.Root || rep.Firmware != untested || rep.VerifiedFirmware {
+		t.Fatalf("unexpected untested firmware probe report: %+v", rep)
 	}
 }
 
@@ -533,6 +534,142 @@ func TestAutoEnableAllowsOtherFirmwareViaHTTPAPI(t *testing.T) {
 	if !rep.Root || rep.Firmware != crVer || rep.VerifiedFirmware {
 		t.Fatalf("unexpected probe report: %+v", rep)
 	}
+}
+
+// modeRouter imitates the stock web API and chkSvr port. Each RD value works
+// once, as a stricter firmware may require, and only the given token is valid.
+type modeRouter struct {
+	t       *testing.T
+	token   func(string) string
+	ignore  bool // accept change_mode=0 but keep chkSvr running
+	mu      sync.Mutex
+	rd      int
+	modes   []string
+	chk     net.Listener
+	chkPort int
+	web     *httptest.Server
+}
+
+func newModeRouter(t *testing.T, token func(string) string) *modeRouter {
+	r := &modeRouter{t: t, token: token, chkPort: reserveFreePort(t)}
+	r.web = httptest.NewServer(r)
+	t.Cleanup(func() { r.web.Close(); r.stopChk() })
+	return r
+}
+
+func (r *modeRouter) client() *Client {
+	return NewClient(Config{RouterIP: "127.0.0.1", LocalIP: "127.0.0.1", ChkSvrPort: r.chkPort,
+		HTTPPort: r.web.Listener.Addr().(*net.TCPAddr).Port, CommandTimeout: 5 * time.Second})
+}
+
+func (r *modeRouter) startChk() {
+	ln, err := net.Listen("tcp4", fmt.Sprintf("127.0.0.1:%d", r.chkPort))
+	if err != nil {
+		r.t.Error(err)
+		return
+	}
+	r.chk = ln
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+}
+
+func (r *modeRouter) stopChk() {
+	if r.chk != nil {
+		_ = r.chk.Close()
+		r.chk = nil
+	}
+}
+
+func (r *modeRouter) ServeHTTP(w http.ResponseWriter, req *http.Request) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	const waInner, crVer = "BD_AUTTMOMF297D1MODV1.0.0B07 [Dec 23 2024 22:38:15]", "CR_TMOATMF297D1V1.0.0B15"
+	if req.Method == http.MethodGet {
+		cmd := req.URL.Query().Get("cmd")
+		if cmd == "RD" {
+			r.rd++
+		}
+		val := map[string]string{"wa_inner_version": waInner, "cr_version": crVer, "RD": fmt.Sprintf("rd%d", r.rd)}[cmd]
+		_ = json.NewEncoder(w).Encode(map[string]string{cmd: val})
+		return
+	}
+	want := r.token(r.token(waInner+crVer) + fmt.Sprintf("rd%d", r.rd))
+	r.rd++
+	if req.FormValue("goformId") != "CHANGE_MODE" || req.FormValue("AD") != want {
+		_ = json.NewEncoder(w).Encode(map[string]string{"result": "failure"})
+		return
+	}
+	mode := req.FormValue("change_mode")
+	r.modes = append(r.modes, mode)
+	if mode == "1" {
+		r.startChk()
+	} else if !r.ignore {
+		r.stopChk()
+	}
+	_ = json.NewEncoder(w).Encode(map[string]string{"result": "success"})
+}
+
+func TestFactoryModeOnAndOffWithBothTokenTypes(t *testing.T) {
+	for name, token := range map[string]func(string) string{"md5": md5Hex, "sha256": sha256HexUpper} {
+		t.Run(name, func(t *testing.T) {
+			r := newModeRouter(t, token)
+			c := r.client()
+			if err := c.EnableFactoryMode(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if r.chk == nil {
+				t.Fatal("chkSvr did not start")
+			}
+			if err := c.DisableFactoryMode(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			// Leaving must not reopen the port or turn factory mode back on.
+			if r.chk != nil || !slices.Equal(r.modes, []string{"1", "0"}) {
+				t.Fatalf("chkSvr running=%v, modes=%v", r.chk != nil, r.modes)
+			}
+		})
+	}
+}
+
+func TestSHA256TokenMatchesStockWebUI(t *testing.T) {
+	// SHA256("abc") in uppercase hex, as the stock util.js produces it.
+	if got := sha256HexUpper("abc"); got != "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD" {
+		t.Fatal(got)
+	}
+}
+
+func TestDisableFactoryModeFailures(t *testing.T) {
+	prev := factoryModeWait
+	factoryModeWait = 60 * time.Millisecond
+	defer func() { factoryModeWait = prev }()
+
+	t.Run("token rejected", func(t *testing.T) {
+		r := newModeRouter(t, func(s string) string { return "other " + s })
+		if err := r.client().DisableFactoryMode(t.Context()); !errors.Is(err, ErrFactoryMode) || len(r.modes) != 0 {
+			t.Fatalf("got %v, modes=%v", err, r.modes)
+		}
+	})
+	t.Run("port stays open", func(t *testing.T) {
+		r := newModeRouter(t, md5Hex)
+		r.ignore = true
+		r.startChk()
+		if err := r.client().DisableFactoryMode(t.Context()); !errors.Is(err, ErrFactoryModeStillOn) {
+			t.Fatalf("got %v, want ErrFactoryModeStillOn", err)
+		}
+	})
+	t.Run("unreachable router is not success", func(t *testing.T) {
+		c := NewClient(Config{RouterIP: "127.0.0.1", ChkSvrPort: reserveFreePort(t), HTTPPort: reserveFreePort(t)})
+		if err := c.DisableFactoryMode(t.Context()); err == nil {
+			t.Fatal("unreachable router reported as success")
+		}
+	})
 }
 
 func TestProbeClassifiesFactoryModeChkSvrAndCallbackFailures(t *testing.T) {

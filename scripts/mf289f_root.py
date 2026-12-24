@@ -223,23 +223,27 @@ def enable_factory_mode():
 
     wa_inner = goform_get("wa_inner_version")
     cr_version = goform_get("cr_version")
-    rd = goform_get("RD")
-    inner = hashlib.md5((wa_inner + cr_version).encode("utf-8")).hexdigest()
-    ad = hashlib.md5((inner + rd).encode("utf-8")).hexdigest()
-    body = ("isTest=false&goformId=CHANGE_MODE&change_mode=1&AD=" + urllib.parse.quote(ad)).encode("ascii")
-    req = urllib.request.Request(
-        base + "/goform/goform_set_cmd_process",
-        data=body,
-        headers={
-            "Referer": referer,
-            "Content-Type": "application/x-www-form-urlencoded",
-        },
-        method="POST",
-    )
-    with opener.open(req, timeout=5) as resp:
-        data = json.loads(resp.read(65536).decode("utf-8", "replace"))
-    if data.get("result") != "success":
-        raise IOError("CHANGE_MODE returned unexpected result: %r" % (data.get("result"),))
+    # Most firmware expects an MD5 token, newer builds uppercase SHA-256.
+    for digest in (
+        lambda text: hashlib.md5(text.encode("utf-8")).hexdigest(),
+        lambda text: hashlib.sha256(text.encode("utf-8")).hexdigest().upper(),
+    ):
+        ad = digest(digest(wa_inner + cr_version) + goform_get("RD"))
+        body = ("isTest=false&goformId=CHANGE_MODE&change_mode=1&AD=" + urllib.parse.quote(ad)).encode("ascii")
+        req = urllib.request.Request(
+            base + "/goform/goform_set_cmd_process",
+            data=body,
+            headers={
+                "Referer": referer,
+                "Content-Type": "application/x-www-form-urlencoded",
+            },
+            method="POST",
+        )
+        with opener.open(req, timeout=5) as resp:
+            data = json.loads(resp.read(65536).decode("utf-8", "replace"))
+        if data.get("result") == "success":
+            return
+    raise IOError("CHANGE_MODE returned unexpected result: %r" % (data.get("result"),))
 
 
 def read_cr_version_with_auto_factory():

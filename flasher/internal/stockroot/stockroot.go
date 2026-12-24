@@ -46,10 +46,13 @@ const (
 
 var (
 	// Sentinel errors classifying where a stock root probe failed.
-	ErrFactoryMode  = errors.New("factory mode could not be enabled")
+	ErrFactoryMode  = errors.New("factory mode could not be changed")
 	ErrChkSvrClosed = errors.New("chkSvr did not start")
 	ErrNoCallback   = errors.New("router did not call back")
 	ErrAccessDenied = errors.New("root access denied")
+
+	// ErrFactoryModeStillOn means the router accepted CHANGE_MODE but chkSvr kept running.
+	ErrFactoryModeStillOn = errors.New("factory mode is still on")
 
 	errWebAPI            = errors.New("stock web API")
 	errChkSvrReadTimeout = errors.New("chkSvr response timed out")
@@ -191,6 +194,11 @@ func md5Hex(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func sha256HexUpper(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return strings.ToUpper(hex.EncodeToString(sum[:]))
+}
+
 func (c *Client) httpBaseURL() string {
 	if c.cfg.HTTPPort == DefaultHTTPPort {
 		return "http://" + c.cfg.RouterIP
@@ -241,7 +249,49 @@ func (c *Client) ReadWebFirmware(ctx context.Context) (string, error) {
 // EnableFactoryMode activates chkSvr (TCP 3535) via the unauthenticated stock
 // goahead CHANGE_MODE HTTP API on a router still in normal mode (fac_mode=0).
 func (c *Client) EnableFactoryMode(ctx context.Context) error {
-	httpCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	return c.changeMode(ctx, "1")
+}
+
+// DisableFactoryMode returns the router to normal mode through the same API.
+// Stock firmware then stops chkSvr and saves fac_mode=0. A reboot alone does
+// not leave factory mode because the saved setting starts chkSvr again.
+func (c *Client) DisableFactoryMode(ctx context.Context) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := c.changeMode(ctx, "0"); err != nil {
+		return err
+	}
+	// Dial directly: dialChkSvr would turn factory mode back on.
+	addr := net.JoinHostPort(c.cfg.RouterIP, strconv.Itoa(c.cfg.ChkSvrPort))
+	d := net.Dialer{Timeout: 2 * time.Second}
+	waitDeadline := time.Now().Add(factoryModeWait)
+	for {
+		conn, err := d.DialContext(ctx, "tcp4", addr)
+		if ctx.Err() != nil {
+			if conn != nil {
+				_ = conn.Close()
+			}
+			return ctx.Err()
+		}
+		if err != nil {
+			return nil
+		}
+		_ = conn.Close()
+		if time.Now().After(waitDeadline) {
+			return fmt.Errorf("%w: %s still accepts connections", ErrFactoryModeStillOn, addr)
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+// changeMode sends CHANGE_MODE. Most firmware expects an MD5 request token.
+// Newer builds such as the MF297D1 reject it and expect uppercase SHA-256.
+func (c *Client) changeMode(ctx context.Context, mode string) error {
+	httpCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
 
 	httpClient := &http.Client{
@@ -254,55 +304,70 @@ func (c *Client) EnableFactoryMode(ctx context.Context) error {
 		},
 	}
 
-	wrapGet := func(step string, err error) error {
+	get := func(cmd, step string) (string, error) {
+		val, err := c.goformGet(httpCtx, httpClient, cmd)
 		if errors.Is(err, errWebAPI) {
-			return fmt.Errorf("%w: %s: %v", ErrFactoryMode, step, err)
+			return "", fmt.Errorf("%w: %s: %v", ErrFactoryMode, step, err)
 		}
-		return fmt.Errorf("%s: %w", step, err)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", step, err)
+		}
+		return val, nil
 	}
-	waInner, err := c.goformGet(httpCtx, httpClient, "wa_inner_version")
-	if err != nil {
-		return wrapGet("read wa_inner_version", err)
-	}
-	crVersion, err := c.goformGet(httpCtx, httpClient, "cr_version")
-	if err != nil {
-		return wrapGet("read cr_version", err)
-	}
-	rd, err := c.goformGet(httpCtx, httpClient, "RD")
-	if err != nil {
-		return wrapGet("read RD token", err)
-	}
-
-	ad := md5Hex(md5Hex(waInner+crVersion) + rd)
-	formBody := "isTest=false&goformId=CHANGE_MODE&change_mode=1&AD=" + url.QueryEscape(ad)
-	u := c.httpBaseURL() + "/goform/goform_set_cmd_process"
-	req, err := http.NewRequestWithContext(httpCtx, http.MethodPost, u, strings.NewReader(formBody))
+	waInner, err := get("wa_inner_version", "read wa_inner_version")
 	if err != nil {
 		return err
+	}
+	crVersion, err := get("cr_version", "read cr_version")
+	if err != nil {
+		return err
+	}
+
+	var result string
+	for _, hash := range []func(string) string{md5Hex, sha256HexUpper} {
+		// The router may accept each RD value only once.
+		rd, err := get("RD", "read RD token")
+		if err != nil {
+			return err
+		}
+		result, err = c.postChangeMode(httpCtx, httpClient, mode, hash(hash(waInner+crVersion)+rd))
+		if err != nil {
+			return err
+		}
+		if result == "success" {
+			return nil
+		}
+	}
+	return fmt.Errorf("%w: CHANGE_MODE returned result %q for MD5 and SHA-256 tokens", ErrFactoryMode, result)
+}
+
+func (c *Client) postChangeMode(ctx context.Context, httpClient *http.Client, mode, ad string) (string, error) {
+	formBody := "isTest=false&goformId=CHANGE_MODE&change_mode=" + mode + "&AD=" + url.QueryEscape(ad)
+	u := c.httpBaseURL() + "/goform/goform_set_cmd_process"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u, strings.NewReader(formBody))
+	if err != nil {
+		return "", err
 	}
 	req.Header.Set("Referer", c.httpBaseURL()+"/index.html")
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("POST CHANGE_MODE: %w", err)
+		return "", fmt.Errorf("POST CHANGE_MODE: %w", err)
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 64*1024))
 	if err != nil {
-		return fmt.Errorf("read CHANGE_MODE response: %w", err)
+		return "", fmt.Errorf("read CHANGE_MODE response: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("%w: CHANGE_MODE returned HTTP %d", ErrFactoryMode, resp.StatusCode)
+		return "", fmt.Errorf("%w: CHANGE_MODE returned HTTP %d", ErrFactoryMode, resp.StatusCode)
 	}
 	var res map[string]string
 	if err := json.Unmarshal(body, &res); err != nil {
-		return fmt.Errorf("%w: decode CHANGE_MODE response: %v", ErrFactoryMode, err)
+		return "", fmt.Errorf("%w: decode CHANGE_MODE response: %v", ErrFactoryMode, err)
 	}
-	if res["result"] != "success" {
-		return fmt.Errorf("%w: CHANGE_MODE returned result %q", ErrFactoryMode, res["result"])
-	}
-	return nil
+	return res["result"], nil
 }
 
 func (c *Client) dialChkSvr(ctx context.Context) (net.Conn, error) {

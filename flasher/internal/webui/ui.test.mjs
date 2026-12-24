@@ -152,6 +152,11 @@ test("router verdicts gate the setup: supported layouts proceed, unsupported nev
   click("btnSupportReport");
   await flush();
   assert.ok(urls(requests).includes("/api/stock/support-report"));
+  // Someone who keeps the stock firmware can close root access again.
+  $("s1RouterIP").value = "192.168.1.1";
+  click("btnFactoryOff");
+  await flush();
+  assert.deepEqual(requests.find(([u]) => u === "/api/stock/factory-off")[1].router_ip, "192.168.1.1");
 });
 
 for (const [old, model] of [["mf289f", "mf286d"], ["mf286d", "mf289f"]]) {

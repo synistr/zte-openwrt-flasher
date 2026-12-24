@@ -337,6 +337,7 @@ func (w *wizardApp) probeStock(ctx context.Context) error {
 	rep, err := w.opts.stock.checkRouter(ctx, client)
 	if err != nil {
 		printNoCallbackHint(w.stderr, w.lang, err)
+		printFactoryModeHint(w.stderr, w.lang, err)
 		w.offerNoAccessReport(ctx, client, err)
 		return err
 	}

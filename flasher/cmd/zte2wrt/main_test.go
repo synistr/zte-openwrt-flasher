@@ -39,6 +39,7 @@ func TestCLIVersionAndHelp(t *testing.T) {
 		!strings.Contains(out.String(), "verify-initramfs") ||
 		!strings.Contains(out.String(), "wizard [options]") ||
 		!strings.Contains(out.String(), "root [options]") ||
+		!strings.Contains(out.String(), "factory-off [options]") ||
 		!strings.Contains(out.String(), "backup [options]") ||
 		!strings.Contains(out.String(), "stage1 [options]") ||
 		!strings.Contains(out.String(), "stage2 [options]") {
@@ -67,6 +68,7 @@ func TestLiveCLIArgumentSafetyGates(t *testing.T) {
 	for _, args := range [][]string{
 		{"root", "id", "uname"},
 		{"backup", "unexpected"},
+		{"factory-off", "unexpected"},
 		{"stage1", "--image", "missing.itb", "--mode", "execute"},
 		{"stage2", "--mode", "execute"},
 		{"stage2", "--image", "missing.bin", "--mode", "execute"},

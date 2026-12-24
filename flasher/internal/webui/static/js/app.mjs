@@ -996,7 +996,7 @@ export function createApp(env) {
     hide($("cancelTaskBtn"), !st.busy);
     $("cancelTaskBtn").disabled = !st.can_cancel;
     const busy = Boolean(st.busy);
-    for (const id of ["btnUploadInitramfs", "btnPathInitramfs", "btnUploadSysupgrade", "btnPathSysupgrade", "btnBackupVerifyExisting", "btnSupportReport2", "deviceProfileSelect"]) {
+    for (const id of ["btnUploadInitramfs", "btnPathInitramfs", "btnUploadSysupgrade", "btnPathSysupgrade", "btnBackupVerifyExisting", "btnSupportReport2", "btnFactoryOff", "deviceProfileSelect"]) {
       $(id).disabled = busy;
     }
   }
@@ -1216,6 +1216,7 @@ export function createApp(env) {
       }
     });
     on("btnSupportReport2", "click", async () => { await ensureLocalIP(); fire("/api/stock/support-report", stockConn()); });
+    on("btnFactoryOff", "click", () => fire("/api/stock/factory-off", stockConn()));
     on("copySupport", "click", () => copyText($("supportReportText").textContent));
     on("noAccessReportLink", "click", () => flushSeen());
     for (const id of ["supportReportIssueLink", "stopReportLink", "doneGithubLink", "noAccessReportLink"]) {

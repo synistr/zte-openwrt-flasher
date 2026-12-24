@@ -185,6 +185,45 @@ func (f *noAccessStock) ReadWebFirmware(context.Context) (string, error) {
 	return f.webFW, nil
 }
 
+type factoryOffStock struct {
+	fakeStockExec
+	err   error
+	calls int
+}
+
+func (f *factoryOffStock) DisableFactoryMode(context.Context) error {
+	f.calls++
+	return f.err
+}
+
+func TestFactoryOffRunsAsTaskAndReportsTheResult(t *testing.T) {
+	st, err := NewAppState(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	srv, err := NewServer(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		err   error
+		level string
+	}{{nil, "ok"}, {stockroot.ErrFactoryModeStillOn, "error"}} {
+		stock := &factoryOffStock{err: tc.err}
+		srv.StockFactory = func(stockroot.Config) stockroot.Executor { return stock }
+		if rec := doAuthedJSON(t, srv, http.MethodPost, "/api/stock/factory-off", map[string]any{"router_ip": "127.0.0.1"}); rec.Code != http.StatusAccepted {
+			t.Fatalf("factory-off: %d", rec.Code)
+		}
+		snap := waitIdle(t, st)
+		logs := st.RecentLogs()
+		last := logs[len(logs)-1]
+		if stock.calls != 1 || last.Level != tc.level || (snap.LastError != "") != (tc.err != nil) {
+			t.Fatalf("calls=%d log=%+v lastError=%q", stock.calls, last, snap.LastError)
+		}
+	}
+}
+
 func TestFailedProbeKeepsTheWebFirmwareForAReport(t *testing.T) {
 	var got []report.Seen
 	relay := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

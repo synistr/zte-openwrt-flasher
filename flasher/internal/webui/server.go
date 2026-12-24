@@ -143,6 +143,7 @@ func (s *Server) registerRoutes() {
 	// Stock root access and read-only device support report
 	s.mux.HandleFunc("POST /api/stock/probe", s.handleStockProbe)
 	s.mux.HandleFunc("POST /api/stock/support-report", s.handleStockSupportReport)
+	s.mux.HandleFunc("POST /api/stock/factory-off", s.handleStockFactoryOff)
 
 	// Step 2: 20-Partition Read-Only Backup + Offline Audit
 	s.mux.HandleFunc("POST /api/backup/auto/start", s.handleBackupAutoStart)
@@ -867,6 +868,11 @@ type webFirmwareReader interface {
 	ReadWebFirmware(ctx context.Context) (string, error)
 }
 
+// factoryModeDisabler is implemented by the real stock client.
+type factoryModeDisabler interface {
+	DisableFactoryMode(ctx context.Context) error
+}
+
 // RouterLayout and LayoutDiff describe the stock router's flash layout.
 type (
 	RouterLayout = backup.RouterLayout
@@ -962,6 +968,38 @@ func (s *Server) handleStockSupportReport(w http.ResponseWriter, r *http.Request
 			return
 		}
 		s.State.finishTask(nil)
+	}()
+	writeJSON(w, http.StatusAccepted, map[string]any{"started": true})
+}
+
+func (s *Server) handleStockFactoryOff(w http.ResponseWriter, r *http.Request) {
+	en := reqIsEnglish(r)
+	var req stockConnReq
+	if err := decodeJSON(r, &req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	client, ok := s.StockFactory(req.toConfig()).(factoryModeDisabler)
+	if !ok {
+		writeJSONError(w, http.StatusNotImplemented, "factory mode cannot be changed over this connection")
+		return
+	}
+	ctx, err := s.State.startTask(tr(en, "Factory-Modus ausschalten", "Turning off factory mode"), true)
+	if err != nil {
+		writeJSONError(w, http.StatusConflict, err.Error())
+		return
+	}
+	s.State.broadcastState()
+	go func() {
+		err := client.DisableFactoryMode(ctx)
+		if err != nil {
+			s.State.Log("error", "stockroot", tr(en, "Factory-Modus konnte nicht ausgeschaltet werden: ", "Could not turn off factory mode: ")+err.Error())
+		} else {
+			s.State.Log("ok", "stockroot", tr(en,
+				"Factory-Modus ist aus, der Root-Zugang ist geschlossen. Die nächste Router-Prüfung schaltet ihn wieder ein.",
+				"Factory mode is off and root access is closed. The next router check turns it on again."))
+		}
+		s.State.finishTask(err)
 	}()
 	writeJSON(w, http.StatusAccepted, map[string]any{"started": true})
 }

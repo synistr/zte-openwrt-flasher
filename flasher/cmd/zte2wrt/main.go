@@ -55,6 +55,8 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			return cmdRoot(args[1:], stdout, stderr)
 		case "report":
 			return cmdReport(args[1:], stdout, stderr)
+		case "factory-off":
+			return cmdFactoryOff(args[1:], stdout, stderr)
 		case "backup":
 			return cmdBackup(args[1:], stdout, stderr)
 		case "stage1":
@@ -86,6 +88,7 @@ Verwendung:
   zte2wrt wizard [Optionen]           Geführter CLI-Ablauf wie in der Web-UI (--from, --lang de|en)
   zte2wrt root [Optionen] [command]   Führt einen Befehl über chkSvr als root aus (Standard: id)
   zte2wrt report [Optionen]           Erstellt einen Read-only-Gerätebericht für ein GitHub-Issue
+  zte2wrt factory-off [Optionen]      Schaltet den Factory-Modus wieder aus und schließt den Root-Zugang
   zte2wrt backup [Optionen]           Automatisches 20-Partitionen-Backup über chkSvr
   zte2wrt stage1 [Optionen]           Stage-1-Preflight oder Flash über chkSvr
   zte2wrt stage2 [Optionen]           Stage-2-Prüfung oder sysupgrade über OpenWrt-SSH
@@ -121,6 +124,7 @@ Usage:
   zte2wrt wizard [options]            Guided CLI workflow matching the Web UI (--from, --lang en|de)
   zte2wrt root [options] [command]    Run a root command through chkSvr (default: id)
   zte2wrt report [options]            Collect a read-only device support report for GitHub Issues
+  zte2wrt factory-off [options]       Turn factory mode off again and close root access
   zte2wrt backup [options]            Automated 20-partition full backup through chkSvr
   zte2wrt stage1 [options]            Stage 1 preflight or ubi0_0 flash through chkSvr
   zte2wrt stage2 [options]            Stage 2 initramfs inspect or sysupgrade over OpenWrt SSH
@@ -328,6 +332,17 @@ func printNoCallbackHint(w io.Writer, lang string, err error) {
 	))
 }
 
+// Factory mode survives a reboot, so say how to leave it when a command that
+// needed it ends without an installation.
+func printFactoryModeHint(w io.Writer, lang string, err error) {
+	if err != nil && !errors.Is(err, stockroot.ErrNoCallback) && !errors.Is(err, stockroot.ErrAccessDenied) {
+		return
+	}
+	fmt.Fprintln(w, trLang(lang,
+		"[zte2wrt] Der Factory-Modus bleibt an, auch nach einem Neustart. Wenn du die Original-Firmware behältst, schalte ihn mit \"zte2wrt factory-off\" aus.",
+		"[zte2wrt] Factory mode stays on, even after a restart. If you keep the stock firmware, turn it off with \"zte2wrt factory-off\"."))
+}
+
 func (o *stockCLIFlags) probeStockTarget(ctx context.Context, lang string, client *stockroot.Client, stderr io.Writer) (*stockroot.ProbeReport, error) {
 	rep, err := o.checkRouter(ctx, client)
 	if err != nil {
@@ -409,8 +424,10 @@ func cmdReport(args []string, stdout, stderr io.Writer) int {
 			"FEHLER: Zielprüfung: %v\n",
 			"ERROR: target check: %v\n"), err)
 		printNoCallbackHint(stderr, lang, err)
+		printFactoryModeHint(stderr, lang, err)
 		return 1
 	}
+	defer printFactoryModeHint(stderr, lang, nil)
 	sr, err := support.Collect(ctx, client, support.CollectOptions{
 		FlasherVersion:   webui.AppVersion,
 		Trigger:          "manual",
@@ -439,6 +456,36 @@ func cmdReport(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stderr, trLang(lang,
 		"[zte2wrt] GitHub-Issue erstellen: %s\n",
 		"[zte2wrt] Open GitHub issue: %s\n"), sr.IssueURL)
+	return 0
+}
+
+func cmdFactoryOff(args []string, stdout, stderr io.Writer) int {
+	lang := detectSystemLang()
+	fs := flag.NewFlagSet("factory-off", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	var cfg stockroot.Config
+	fs.StringVar(&cfg.RouterIP, "router", stockroot.DefaultRouterIP, "Router LAN IP")
+	fs.IntVar(&cfg.ChkSvrPort, "chk-port", stockroot.DefaultChkSvrPort, "chkSvr TCP port")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fmt.Fprintln(stderr, trLang(lang,
+			"Verwendung: zte2wrt factory-off [--router IP]",
+			"Usage: zte2wrt factory-off [--router IP]"))
+		return 2
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := stockroot.NewClient(cfg).DisableFactoryMode(ctx); err != nil {
+		fmt.Fprintf(stderr, trLang(lang,
+			"FEHLER: Factory-Modus nicht ausgeschaltet: %v\n",
+			"ERROR: factory mode not turned off: %v\n"), err)
+		return 1
+	}
+	fmt.Fprintf(stdout, trLang(lang,
+		"Factory-Modus ist aus, TCP %d ist geschlossen.\n",
+		"Factory mode is off, TCP %d is closed.\n"), cfg.ChkSvrPort)
 	return 0
 }
 
