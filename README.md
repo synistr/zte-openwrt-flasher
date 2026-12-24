@@ -14,8 +14,8 @@ Supported models work across carrier firmwares as long as the 20-partition flash
 
 | Model | Status | What we know |
 |---|---|---|
-| ZTE MF289F | ✅ Supported | Confirmed on Vodafone DE B08 and [B11](https://github.com/synistr/zte-openwrt-flasher/issues/13#issuecomment-7873890027), Ver.A T2; [T1](guides/01-hardware-mtd-and-backup.md) not yet tested. |
-| ZTE MF286D | ✅ Supported | Confirmed on [TIM Italy B14](https://github.com/synistr/zte-openwrt-flasher/issues/18) and [Nordic B14](https://github.com/synistr/zte-openwrt-flasher/issues/1#issuecomment-7711742005); Nordic B14 has a known modem firmware issue. |
+| ZTE MF289F | ✅ Supported | Confirmed on Vodafone DE [B08](https://github.com/synistr/zte-openwrt-flasher/issues/19) and [B11](https://github.com/synistr/zte-openwrt-flasher/issues/13#issuecomment-7873890027), Vodafone IT [B10](https://github.com/synistr/zte-openwrt-flasher/issues/20) and [B15](https://github.com/synistr/zte-openwrt-flasher/issues/23), and T-Mobile PL [B03](https://github.com/synistr/zte-openwrt-flasher/issues/22). Our own router is Ver.A T2; [T1](guides/01-hardware-mtd-and-backup.md) not yet confirmed. |
+| ZTE MF286D | ✅ Supported | Confirmed on [TIM Italy B14](https://github.com/synistr/zte-openwrt-flasher/issues/18), [Elisa B11](https://github.com/synistr/zte-openwrt-flasher/issues/21), [Nordic B11](https://github.com/synistr/zte-openwrt-flasher/issues/24) and [Nordic B14](https://github.com/synistr/zte-openwrt-flasher/issues/1#issuecomment-7711742005); Nordic B14 has a known modem firmware issue. |
 | MF289D, MF297D, MF287 Pro, MF286C, MF282+ | 📋 [Submit report][device-report] | No profile yet. A read-only report helps add support. |
 | MF287+, MF286R, MF286A, MF286 | ⚠️ Unsupported | Stock firmware lacks the root access method used by ZTE2WRT. |
 
@@ -45,7 +45,14 @@ We added the MF286D profile using the partition layout [shared by an owner](http
 4. Paste the generated Markdown into the [compatibility report form][device-report].
 
 > [!IMPORTANT]
-> The `report` command is strictly read-only. It never writes to flash and automatically removes MAC addresses, IMEI data, credentials, and raw Wi-Fi calibration bytes.
+> The `report` command never changes the firmware and automatically removes MAC addresses, IMEI data, credentials, and raw Wi-Fi calibration bytes. It does turn on the router's factory mode, which stays on until you [turn it off](#keeping-the-stock-firmware).
+
+## Already running OpenWrt?
+
+> [!WARNING]
+> Update to OpenWrt 25.12.7 or later. Earlier releases, including the 25.12.6 that ZTE2WRT installed by default up to v1.2.4, let [anyone who can reach the web interface run commands as root](https://github.com/openwrt/uhttpd/security/advisories/GHSA-788h-w5m4-j5xv) without a password.
+
+In LuCI, open **System → Attended Sysupgrade**, or run `owut upgrade` over SSH. Both keep your settings and packages.
 
 ## Download and run
 
@@ -140,7 +147,17 @@ The flasher uses functionality already present in the stock ZTE firmware.
 4. A short-lived HTTP listener returns the output and closes immediately afterward.
 5. Nothing is installed persistently on the stock firmware.
 
-Firmware decompilation and live installs confirm this chain on regional MF289F builds such as Vodafone DE B08, B11, Vodafone IT, and T-Mobile PL, as well as MF286D builds such as TIM Italy B14 and Nordic B14.
+### Keeping the stock firmware
+
+Factory mode stays on after a restart and gives anyone on your network root access through port 3535. If you decide not to install OpenWrt, turn it off again:
+
+```bash
+./zte2wrt-* factory-off
+```
+
+Add `--router 192.168.x.1` if the router is not at `192.168.0.1`. In the Web UI, the button is under **Details › Advanced options › Keep the stock firmware**.
+
+Firmware decompilation and live installs confirm this chain on regional MF289F builds such as Vodafone DE B08 and B11, Vodafone IT, and T-Mobile PL, as well as MF286D builds such as TIM Italy, Elisa, and Nordic.
 
 Technical details are documented in the [installation guide](guides/02-openwrt-installation.md).
 
