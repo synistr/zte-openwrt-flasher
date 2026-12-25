@@ -118,7 +118,7 @@ emit DF_TMP
 df -h /tmp 2>/dev/null || df -k /tmp 2>/dev/null || true
 
 emit TOOLS
-for t in ubinfo ubirsvol ubiupdatevol ubirmvol nanddump flash_erase mtd curl md5sum sha256sum kexec sysupgrade dd hexdump; do
+for t in ubinfo ubirsvol ubiupdatevol ubirmvol nanddump flash_erase mtd curl wget tftp nc lua md5sum sha256sum kexec sysupgrade dd hexdump; do
   which "$t" >/dev/null 2>&1 && printf '%s ' "$t"
 done
 echo

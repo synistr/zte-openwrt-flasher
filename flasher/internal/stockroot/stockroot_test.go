@@ -665,7 +665,7 @@ func TestDisableFactoryModeFailures(t *testing.T) {
 		}
 	})
 	t.Run("unreachable router is not success", func(t *testing.T) {
-		c := NewClient(Config{RouterIP: "127.0.0.1", ChkSvrPort: reserveFreePort(t), HTTPPort: reserveFreePort(t)})
+		c := NewClient(Config{RouterIP: "127.0.0.1", ChkSvrPort: reserveFreePort(t), HTTPPort: reserveFreePort(t), HTTPSPort: reserveFreePort(t)})
 		if err := c.DisableFactoryMode(t.Context()); err == nil {
 			t.Fatal("unreachable router reported as success")
 		}
@@ -859,7 +859,7 @@ func TestProbeClassifiesFactoryModeChkSvrAndCallbackFailures(t *testing.T) {
 	t.Run("router completely unreachable stays network error", func(t *testing.T) {
 		chkPort := reserveFreePort(t)
 		httpPort := reserveFreePort(t)
-		c := NewClient(Config{RouterIP: "127.0.0.1", LocalIP: "127.0.0.1", ChkSvrPort: chkPort, HTTPPort: httpPort})
+		c := NewClient(Config{RouterIP: "127.0.0.1", LocalIP: "127.0.0.1", ChkSvrPort: chkPort, HTTPPort: httpPort, HTTPSPort: reserveFreePort(t)})
 		_, err := c.Probe(context.Background())
 		if err == nil || errors.Is(err, ErrFactoryMode) || errors.Is(err, ErrChkSvrClosed) || errors.Is(err, ErrNoCallback) || errors.Is(err, ErrAccessDenied) {
 			t.Fatalf("unexpected sentinel for unreachable router: %v", err)

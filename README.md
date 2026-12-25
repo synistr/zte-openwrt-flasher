@@ -144,7 +144,7 @@ The flasher uses functionality already present in the stock ZTE firmware.
 1. It enables factory mode through the stock `CHANGE_MODE` Web API.
 2. It reads the firmware version through `chkSvr` on TCP port 3535.
 3. It uses the stock `0xd1` command handler to fetch and execute a temporary script as root.
-4. A short-lived HTTP listener returns the output and closes immediately afterward.
+4. A short-lived HTTP listener returns the output and closes immediately afterward. If the stock firmware has no `curl`, the script and output travel over TFTP instead.
 5. Nothing is installed persistently on the stock firmware.
 
 ### Keeping the stock firmware

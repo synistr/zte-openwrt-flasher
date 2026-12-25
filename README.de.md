@@ -144,7 +144,7 @@ Der Flasher verwendet Funktionen, die bereits in der ZTE-Originalfirmware vorhan
 1. Er aktiviert den Factory-Modus über die vorhandene `CHANGE_MODE`-Web-API.
 2. Er liest die Firmware-Version über `chkSvr` auf TCP-Port 3535.
 3. Er verwendet den vorhandenen `0xd1`-Befehlshandler, um ein temporäres Skript als Root zu laden und auszuführen.
-4. Ein kurzlebiger HTTP-Listener gibt die Ausgabe zurück und wird anschließend geschlossen.
+4. Ein kurzlebiger HTTP-Listener gibt die Ausgabe zurück und wird anschließend geschlossen. Fehlt der Originalfirmware `curl`, laufen Skript und Ausgabe stattdessen über TFTP.
 5. Auf der Originalfirmware wird nichts dauerhaft installiert.
 
 ### Originalfirmware behalten
