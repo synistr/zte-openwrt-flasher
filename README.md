@@ -56,8 +56,6 @@ In LuCI, open **System → Attended Sysupgrade**, or run `owut upgrade` over SSH
 
 ## Download and run
 
-Releases through v1.1.2 use the filename prefix `mf289f-flasher-`. Use the actual filename of your download in the commands below.
-
 Download the executable for your operating system and `SHA256SUMS` from the [latest release](https://github.com/synistr/zte-openwrt-flasher/releases/latest). You don’t need the stock admin password or an SSH server on the router.
 
 In the Web UI or with the wizard’s `--device` option, select the exact model printed on your router’s label. The same profile applies regardless of your carrier or SIM card.
