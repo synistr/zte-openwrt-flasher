@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/synistr/zte-openwrt-flasher/flasher/internal/device"
 	"github.com/synistr/zte-openwrt-flasher/flasher/internal/fit"
 	"github.com/synistr/zte-openwrt-flasher/flasher/internal/transport"
 )
@@ -86,9 +87,9 @@ ubinfo -a 2>&1 || true
 	return s, nil
 }
 
-func (s ubiState) hasStockRootfs() bool {
+func (s ubiState) has(name string) bool {
 	for _, v := range s.vols {
-		if v.Name == "ubi_rootfs" {
+		if v.Name == name {
 			return true
 		}
 	}
@@ -97,8 +98,16 @@ func (s ubiState) hasStockRootfs() bool {
 
 // Stage 1 leaves kernel and ubi_rootfs. A retry after successful cleanup has
 // only kernel. Never remove additional volumes (including ubi_rootfs_data).
-func (s ubiState) checkStage2Layout(rootfsMTD int) error {
-	return s.checkLayout(rootfsMTD, []string{"kernel", "ubi_rootfs"})
+// On the MF297D only the temporary OpenWrt goes. OpenWrt's own upgrade script
+// removes the stock volumes there, so that they stay usable until then.
+func (s ubiState) checkStage2Layout(profile device.Profile) error {
+	if err := s.checkLayout(profile.RootfsMTD, profile.Volumes); err != nil {
+		return err
+	}
+	if len(s.vols) < len(profile.Volumes)-1 {
+		return fmt.Errorf("expected the UBI volumes %v, got only %d", profile.Volumes, len(s.vols))
+	}
+	return nil
 }
 
 func (s ubiState) checkPermanentLayout(rootfsMTD int) error {
@@ -134,16 +143,16 @@ func (s ubiState) checkLayout(rootfsMTD int, expected []string) error {
 	return nil
 }
 
-func readStage2UBI(ctx context.Context, runner transport.Runner, rootfsMTD int, expectStock bool) (ubiState, error) {
+func readStage2UBI(ctx context.Context, runner transport.Runner, profile device.Profile, expectSpare bool) (ubiState, error) {
 	s, err := readUBIState(ctx, runner)
 	if err != nil {
 		return s, err
 	}
-	if err := s.checkStage2Layout(rootfsMTD); err != nil {
+	if err := s.checkStage2Layout(profile); err != nil {
 		return s, err
 	}
-	if present := s.hasStockRootfs(); present != expectStock {
-		return s, fmt.Errorf("unexpected ubi_rootfs state: present=%v, expected=%v", present, expectStock)
+	if present := s.has(profile.SpareVolume()); present != expectSpare {
+		return s, fmt.Errorf("unexpected %s state: present=%v, expected=%v", profile.SpareVolume(), present, expectSpare)
 	}
 	return s, nil
 }

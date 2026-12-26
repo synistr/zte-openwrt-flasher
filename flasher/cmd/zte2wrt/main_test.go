@@ -148,3 +148,23 @@ func TestDefaultWorkDirKeepsAWorkspaceFromBeforeTheRename(t *testing.T) {
 		t.Fatalf("both: %q", got)
 	}
 }
+
+func TestTryRefusesBeforeTouchingTheRouter(t *testing.T) {
+	t.Setenv("MF289F_LANG", "en")
+	image := filepath.Join(t.TempDir(), "image.itb")
+	for _, tc := range []struct {
+		args []string
+		rc   int
+		want string
+	}{
+		{nil, 2, "Usage: zte2wrt try"},
+		{[]string{"--image", image, "--mode", "hardware"}, 2, "Usage: zte2wrt try"},
+		{[]string{"--image", image, "--mode", "execute"}, 1, "requires --confirm"},
+		{[]string{"--image", image, "--mode", "execute", "--confirm", "--backup-dir", t.TempDir()}, 1, "full backup required"},
+	} {
+		var stdout, stderr bytes.Buffer
+		if rc := run(append([]string{"try"}, tc.args...), &stdout, &stderr); rc != tc.rc || !strings.Contains(stderr.String(), tc.want) {
+			t.Errorf("%v: exit %d, %s", tc.args, rc, stderr.String())
+		}
+	}
+}

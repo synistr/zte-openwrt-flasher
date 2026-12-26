@@ -678,6 +678,52 @@ func TestInspectInitramfsAttachesUBIWhenDetached(t *testing.T) {
 	}
 }
 
+// The temporary OpenWrt runs next to the complete stock firmware. The kernel can
+// have attached the partition "data" on its own.
+func TestMF297DInspection(t *testing.T) {
+	const head = "BAD_PEBS=0\nAVAIL_LEBS=19\nEB_SIZE=126976\nVOL_COUNT="
+	names := []string{"kernel", "wifi_fw", "bt_fw", "ubi_rootfs", "openwrt_try"}
+	ubi := func(mtd int, names ...string) string {
+		out := fmt.Sprintf("MTD_NUM=%d\n%s%d\n", mtd, head, len(names))
+		for i, name := range names {
+			out += fmt.Sprintf("VOL=ubi0_%d|%s|50|4540892|0|0|126976\n", i, name)
+		}
+		return out + "===UBINFO===\n"
+	}
+	for name, tc := range map[string]struct {
+		first, then string
+		ready       bool
+	}{
+		"rootfs attached": {ubi(21, names...), "", true},
+		"data attached":   {ubi(23, "other"), ubi(21, names...), true},
+		"after cleanup":   {ubi(21, names[:4]...), "", true},
+		"part of stock":   {ubi(21, names[:3]...), "", false},
+		"other volume":    {ubi(21, append(slices.Clone(names[:4]), "x")...), "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newInitramfsRouter()
+			r.boardName, r.modemUSB = "zte,mf297d", "19d2:1485"
+			r.procMTD = strings.ToLower(testdata.StockMF297DMTD)
+			r.editUBI = func(string) string {
+				if len(r.attachCmds) > 0 {
+					return tc.then
+				}
+				return tc.first
+			}
+			rep, err := InspectInitramfs(t.Context(), r, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rep.ReadyForStage2 != tc.ready || rep.DeviceID != device.MF297D || !rep.UBI0OnRootfs || !rep.MTDValid {
+				t.Fatalf("got %+v", rep)
+			}
+			if tc.then != "" && !slices.Equal(r.attachCmds, []string{"ubidetach -d 0 && ubiattach -m 21 -d 0"}) {
+				t.Fatalf("attached with %q", r.attachCmds)
+			}
+		})
+	}
+}
+
 func TestInstallIRQTuningReloadsPacketSteeringAndGuardsRcLocal(t *testing.T) {
 	r := newInitramfsRouter()
 	r.mounts = testdata.PermanentMounts

@@ -11,7 +11,7 @@ The embedded local Web UI automatically switches between German and English base
 ## Strict checks and workflow
 
 - **Automatic stock root access:** Implements the shared ZTE factory-mode and chkSvr root transport directly in Go. If TCP 3535 is closed in normal mode (`fac_mode=0`), it enables factory mode automatically through the stock web API (`CHANGE_MODE`, over HTTPS if plain HTTP does not answer) without rebooting and waits for chkSvr to start. If the router rejects the MD5 request token, the tool retries with the SHA-256 token used by newer firmware. `zte2wrt factory-off` returns the router to normal mode. A read-only 0xe6 request reads `cr_version`, and `/proc/mtd` selects the exact MF289F or MF286D profile independently of carrier branding (while flagging the known MF286D Nordic B14 modem note). Opcode 0xd1 then runs a temporary root command and returns output through a short-lived random-token HTTP callback on the PC, or over TFTP if the stock firmware has no `curl`. No admin password, SSH server, Python, helper file, or persistent service is required on the router.
-- **Device profiles and MTD checks:** Every stock and OpenWrt step checks all 20 static names, sizes, and erase sizes against exactly one profile. MF289F uses ART/rootfs on mtd9/mtd17; MF286D uses mtd1/mtd9. The MF297D profile has 25 partitions (256 MiB) and allows only the check, report and backup: `Installable` is false in [profile.go](internal/device/profile.go) while OpenWrt has no image, and every image for the model is rejected. Its backup is read with `cat /dev/mtdN` over the root transport, because the stock firmware has neither `curl` nor `nanddump`. The flasher also requires ubi0 on that profile's rootfs partition and binds backup, initramfs, and sysupgrade identities together.
+- **Device profiles and MTD checks:** Every stock and OpenWrt step checks all 20 static names, sizes, and erase sizes against exactly one profile. MF289F uses ART/rootfs on mtd9/mtd17; MF286D uses mtd1/mtd9. The MF297D profile has 25 partitions (256 MiB) and allows only the check, report and backup: `Installable` is false in [profile.go](internal/device/profile.go) while OpenWrt has no image. `TestImage` lets the command line accept an unreleased one (see [MF297D test](#mf297d-test)), the Web UI, the wizard and `stage1` still reject it. Its backup is read with `cat /dev/mtdN` over the root transport, because the stock firmware has neither `curl` nor `nanddump`. The flasher also requires ubi0 on that profile's rootfs partition and binds backup, initramfs, and sysupgrade identities together.
 - **Strict FIT and rootfs verifier:** Requires raw FIT magic 0xd00dfeed, configuration `config@ap.dk04.1-c1`, load and entry address 0x80208000, supported legacy hashes with digest values that match the embedded payloads, and an embedded device tree identifying exactly `zte,mf289f` or `zte,mf286d`. Sysupgrade verification opens SquashFS and requires the release's installed package metadata plus critical boot, LAN, SSH, Wi-Fi, modem, and upgrade files. It rejects cross-model images, incomplete package sets, corrupt FIT payloads, sha256 FIT hashes, and external ramdisk-1 overlays.
 - **Device support report for GitHub Issues:** If root access succeeds on an untested firmware or related ZTE model and a read-only partition or Stage 1 preflight guard rejects the layout, the Web UI, CLI wizard, and single-step commands automatically gather a sanitized, read-only Markdown report (saved as `device-support-report.md` in the workspace) with a one-click Copy button and GitHub issue link. It includes firmware, kernel, `/proc/mtd`, `ubinfo -a`, U-Boot banner, kernel FIT magic, hardware IDs, and available tools while excluding MAC addresses, IMEI, NVRAM, credentials, and raw ART calibration bytes. You can also generate one anytime via `zte2wrt report` or the **Create support report** button in Step 2.
 - **Step 1, Images:** Lets you select MF289F or MF286D, choose the OpenWrt version, download official images with upstream sha256sums verification, build a custom sysupgrade via OpenWrt ASU, or upload local files. Custom ASU requests use the API's additive mode so the OpenWrt profile stays in place. The checksum-verified, release-native default and device packages from OpenWrt `profiles.json` become the required result set, and the returned rootfs is audited against that complete set before it can be selected. MF289F-only IRQ tuning is automatically disabled for MF286D.
@@ -127,6 +127,27 @@ Flag summary:
 
 The standalone Python helper [mf289f_root.py](../scripts/mf289f_root.py) offers the same auto-factory activation, non-blocking firmware warning, single-command transport, and source-IP/token callback checks for users who prefer a script. It connects directly by default and supports `--local-ip` plus an optional SSH relay via `--relay <ssh-host>`.
 
+### MF297D test
+
+The MF297D has no second firmware slot, so its first OpenWrt start happens without installing anything:
+
+```bash
+# Check the router, then start OpenWrt once and write mf297d-test.md
+./zte2wrt try --image ./openwrt-qualcommax-ipq50xx-zte_mf297d-initramfs-uImage.itb
+./zte2wrt try --image ./openwrt-qualcommax-ipq50xx-zte_mf297d-initramfs-uImage.itb --mode execute --confirm
+
+# Repeat the hardware check on the running OpenWrt
+./zte2wrt try --mode hardware
+
+# Install permanently from the running OpenWrt
+./zte2wrt stage2 --mode execute --confirm --image ./openwrt-qualcommax-ipq50xx-zte_mf297d-squashfs-sysupgrade.bin
+
+# Staying on the stock firmware: delete the temporary OpenWrt from its free space
+./zte2wrt try --mode remove
+```
+
+[router_try_start.sh](internal/trystart/router_try_start.sh) puts the image into free UBI space (`openwrt_try`) and a start command into the bootloader settings (`0:APPSBLENV`). The bootloader first erases these settings and checks that they are gone, then starts the image from memory. Without settings it falls back to its built-in `bootcmd=bootipq`, which starts the stock firmware, so cutting the power always leads back. The stock volumes are only replaced by `stage2`, which first tests writing to the flash. All of this is for the first test only: `TestImage`, `try` and [trystart](internal/trystart) go away once the model is `Installable`.
+
 ### Cross-compile binaries
 
 ```bash
@@ -153,4 +174,5 @@ Test coverage across packages:
 - **CLI and wizard in cmd/zte2wrt:** Covers the guided wizard flow, model-based layout detection and early mismatch checks across carrier builds, local Buildroot Wi-Fi initramfs selection, Stage 1 to Stage 2 wait and retry handoff, post-install settle retries, `--from` resume paths, safe abort before any Stage 1 write without confirmation, and `stage1` and `stage2` flag safety gates.
 - **Device support report in internal/support:** Covers MAC and secret redaction, section parsing, Markdown formatting, prefilled GitHub issue URLs, and workspace file saving.
 - **Stage 2 in internal/stage2** covers the order of OpenWrt image and platform checks, preflight failures that preserve stock, space before and after removal, and retry after a failed platform test.
+- **One-time start in internal/trystart** covers the bootloader checks, the settings with their checksum, refusals before any write, and the hardware report without personal data.
 - **Web UI API in internal/webui:** Covers the automatic root probe, manual and auto-triggered support reports on MTD mismatches, Stage 1 gates, execution results, and reboot authorization.

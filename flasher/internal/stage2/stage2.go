@@ -193,7 +193,7 @@ printf '===MTD===\n'; cat /proc/mtd 2>/dev/null || true
 printf '===RADIOS===\n'; ls -1 /sys/class/ieee80211 2>/dev/null || true
 printf '===MODEM===\n'; ls -1 /dev/cdc-wdm0 /dev/ttyUSB* 2>/dev/null || true
 printf '===USBID===\n'; grep -l '^19d2$' /sys/bus/usb/devices/*/idVendor 2>/dev/null | while read f; do d="$(dirname "$f")"; printf '%s:%s\n' "$(cat "$d/idVendor" 2>/dev/null)" "$(cat "$d/idProduct" 2>/dev/null)"; done
-printf '===DMESG===\n'; dmesg 2>/dev/null | grep -E 'ath10k|qmi_wwan|19d2|ubi0' | tail -n 25 || true
+printf '===DMESG===\n'; dmesg 2>/dev/null | grep -E 'ath1[01]k|qmi_wwan|19d2|ubi0' | tail -n 25 || true
 printf '===PROBE_DONE===\n'
 `)
 	if err != nil {
@@ -260,9 +260,13 @@ printf '===PROBE_DONE===\n'
 	if ubiErr != nil {
 		return nil, fmt.Errorf("SSH UBI probe failed: %w", ubiErr)
 	}
-	if ubi.mtdNum < 0 && rep.IsInitramfs && rep.MTDValid && profileOK {
+	if ubi.mtdNum != rep.RootfsMTD && rep.IsInitramfs && rep.MTDValid && profileOK {
 		emit(fmt.Sprintf("ubi0 is not attached yet in initramfs; attempting ubiattach -m %d ...", profile.RootfsMTD))
 		attachCmd := fmt.Sprintf("command -v ubiattach >/dev/null 2>&1 && ubiattach -m %d", profile.RootfsMTD)
+		if ubi.mtdNum >= 0 {
+			// The kernel attaches a partition named "data" on its own if it finds one.
+			attachCmd = fmt.Sprintf("ubidetach -d 0 && ubiattach -m %d -d 0", profile.RootfsMTD)
+		}
 		if aRes, aErr := runner.Run(ctx, attachCmd); aErr == nil && aRes.ExitCode == 0 {
 			if ubi2, err2 := readUBIState(ctx, runner); err2 == nil {
 				ubi = ubi2
@@ -277,7 +281,7 @@ printf '===PROBE_DONE===\n'
 	rep.UsableEBSize = ubi.ebSize
 	rep.Volumes = ubi.vols
 	rep.UBInfoOutput = ubi.ubinfo
-	rep.HasStockRootfs = ubi.hasStockRootfs()
+	rep.HasStockRootfs = profileOK && ubi.has(profile.SpareVolume())
 
 	// Evaluate hard requirements & warnings
 	if rep.OpenWrtRelease == "" {
@@ -293,7 +297,7 @@ printf '===PROBE_DONE===\n'
 	}
 	if rep.IsInitramfs {
 		if profileOK {
-			if err := ubi.checkStage2Layout(profile.RootfsMTD); err != nil {
+			if err := ubi.checkStage2Layout(profile); err != nil {
 				rep.Errors = append(rep.Errors, err.Error())
 			}
 		} else {
@@ -342,6 +346,19 @@ fwtool_check_signature "$image" >&2 || { echo 'Image signature check failed' >&2
 fwtool_check_image "$image" >&2 || { echo 'Image metadata or device check failed' >&2; exit 1; }
 echo DEVICE_IMAGE_OK
 `
+}
+
+// writeTest fills a spare static volume and reads it back from the flash.
+func writeTest(vol string, size int64) string {
+	return fmt.Sprintf(`
+set -e
+f=/tmp/zte2wrt-write-test
+trap 'rm -f $f' EXIT
+head -c %[2]d /dev/urandom >$f
+ubiupdatevol /dev/%[1]s $f
+sync
+[ "$(head -c %[2]d /dev/%[1]s | md5sum)" = "$(md5sum <$f)" ] && echo WRITE_TEST_OK
+`, vol, size)
 }
 
 // ExecuteSysupgrade validates the uploaded image and available space before
@@ -464,7 +481,7 @@ func executeSysupgrade(ctx context.Context, exec SSHExecutor, sysupgradePath, ex
 
 	// 6. Re-read UBI after the upload, then verify the actual layout and space
 	// again after cleanup. A kernel-only retry never runs ubirmvol.
-	ubi, err := readStage2UBI(ctx, exec, profile.RootfsMTD, inspect.HasStockRootfs)
+	ubi, err := readStage2UBI(ctx, exec, profile, inspect.HasStockRootfs)
 	if err != nil {
 		return out, fmt.Errorf("UBI preflight failed: %w", err)
 	}
@@ -472,7 +489,21 @@ func executeSysupgrade(ctx context.Context, exec SSHExecutor, sysupgradePath, ex
 	if err := ubi.checkUpgradeSpace(sysRep); err != nil {
 		return out, fmt.Errorf("UBI preflight failed: %w", err)
 	}
+	spare := profile.SpareVolume()
 	if inspect.HasStockRootfs {
+		if profile.TestImage {
+			// Prove that this OpenWrt can write to the flash while the stock
+			// firmware is still complete.
+			emit("Testing flash writes in the volume " + spare + "...")
+			vol := ubi.vols[len(ubi.vols)-1]
+			test, err := exec.Run(ctx, writeTest(vol.Device, vol.ReservedEBs*ubi.ebSize))
+			if err != nil {
+				return out, fmt.Errorf("flash write test failed: %w", err)
+			}
+			if test.ExitCode != 0 || strings.TrimSpace(test.Stdout) != "WRITE_TEST_OK" {
+				return out, fmt.Errorf("flash write test failed, nothing else was changed: %s", strings.TrimSpace(test.Stdout+"\n"+test.Stderr))
+			}
+		}
 		out.CleanupUnconfirmed = true
 		if save != nil {
 			if err := save(*out); err != nil {
@@ -480,16 +511,16 @@ func executeSysupgrade(ctx context.Context, exec SSHExecutor, sysupgradePath, ex
 				return out, fmt.Errorf("cannot save Stage 2 state before stock removal: %w", err)
 			}
 		}
-		emit("Image and projected UBI space verified. Removing stock ubi_rootfs...")
-		rmRes, err := exec.Run(ctx, "ubirmvol /dev/ubi0 -N ubi_rootfs")
+		emit("Image and projected UBI space verified. Removing " + spare + "...")
+		rmRes, err := exec.Run(ctx, "ubirmvol /dev/ubi0 -N "+spare)
 		if err != nil {
-			return out, fmt.Errorf("ubirmvol ubi_rootfs failed: %w", err)
+			return out, fmt.Errorf("ubirmvol %s failed: %w", spare, err)
 		}
 		if rmRes.ExitCode != 0 {
-			return out, fmt.Errorf("ubirmvol ubi_rootfs exited with %d: %s", rmRes.ExitCode, strings.TrimSpace(rmRes.Stdout+"\n"+rmRes.Stderr))
+			return out, fmt.Errorf("ubirmvol %s exited with %d: %s", spare, rmRes.ExitCode, strings.TrimSpace(rmRes.Stdout+"\n"+rmRes.Stderr))
 		}
-		emit("Checking that ubi_rootfs was removed and enough space is available...")
-		ubi, err = readStage2UBI(ctx, exec, profile.RootfsMTD, false)
+		emit("Checking that " + spare + " was removed and enough space is available...")
+		ubi, err = readStage2UBI(ctx, exec, profile, false)
 		if err != nil {
 			return out, fmt.Errorf("could not confirm stock removal: %w", err)
 		}
@@ -499,7 +530,7 @@ func executeSysupgrade(ctx context.Context, exec SSHExecutor, sysupgradePath, ex
 			return out, fmt.Errorf("UBI check after stock removal failed: %w", err)
 		}
 	} else {
-		emit("Stock ubi_rootfs is already absent. Skipping removal.")
+		emit(spare + " is already absent. Skipping removal.")
 	}
 	out.AvailLEBsAfterRM = ubi.availLEBs
 	if ubi.badPEBs > 0 {
@@ -743,7 +774,7 @@ for net in wwan0 phy1-ap0; do
   printf '%s=%s\n' "$net" "$(cat /sys/class/net/$net/queues/rx-0/rps_cpus 2>/dev/null)"
 done
 printf '===DEFAULTS===\n'; ls -1 /etc/uci-defaults 2>/dev/null || true
-printf '===CRASHES===\n'; dmesg 2>/dev/null | grep -Ei 'ath10k.*(crash|panic|firmware crashed)|kernel panic|Call Trace' || true
+printf '===CRASHES===\n'; dmesg 2>/dev/null | grep -Ei 'ath1[01]k.*(crash|panic|firmware crashed)|kernel panic|Call Trace' || true
 printf '===PROBE_DONE===\n'
 `)
 	if err != nil {
