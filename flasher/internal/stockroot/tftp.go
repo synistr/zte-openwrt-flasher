@@ -16,6 +16,7 @@ import (
 // (RFC 1350) instead of HTTP.
 const (
 	tftpScriptName = "a"
+	tftpFileName   = "f"
 	tftpBlockSize  = 512
 	tftpMaxBlock   = 1428 // fits one Ethernet frame
 	tftpRetries    = 25
@@ -59,38 +60,69 @@ func tftpBlockOption(fields []string) (int, bool) {
 	return 0, false
 }
 
-// serveTFTP answers one download of the script and one upload of the command
-// output. Both can overlap, because the router's shell runs the script while
-// it still arrives. Other request options are ignored, which the RFC allows.
+// tftpDownload is one file on its way to the router.
+type tftpDownload struct {
+	data      []byte
+	to        net.Addr
+	block     int       // block being sent
+	tries     int       // how often it was sent again
+	sendAgain time.Time // zero unless a block is unconfirmed
+}
+
+func (d *tftpDownload) send(pc net.PacketConn) {
+	off := (d.block - 1) * tftpBlockSize
+	_, _ = pc.WriteTo(tftpPacket(tftpDATA, d.block, d.data[off:min(off+tftpBlockSize, len(d.data))]), d.to)
+	d.sendAgain = time.Now().Add(tftpRetryWait)
+}
+
+// serveTFTP answers one download of the script, one of the file if there is
+// one, and one upload of the command output. They can overlap, because the
+// router's shell runs the script while it still arrives. Other request options
+// are ignored, which the RFC allows.
 func (c *callbackServer) serveTFTP(pc net.PacketConn) {
 	var (
-		getter, putter net.Addr  // router address of each transfer
-		block          = 1       // script block being sent
-		tries          int       // how often it was sent again
-		sendAgain      time.Time // zero unless a script block is unconfirmed
-		accept         []byte    // answer to the upload request
-		blockSize      = tftpBlockSize
-		next           = 1  // output block expected next
-		received       bool // the output is complete
+		downloads = map[string]*tftpDownload{tftpScriptName: {data: c.script}}
+		putter    net.Addr // router address of the upload
+		accept    []byte   // answer to the upload request
+		blockSize = tftpBlockSize
+		next      = 1  // output block expected next
+		received  bool // the output is complete
 	)
-	sendScript := func() {
-		off := (block - 1) * tftpBlockSize
-		_, _ = pc.WriteTo(tftpPacket(tftpDATA, block, c.script[off:min(off+tftpBlockSize, len(c.script))]), getter)
-		sendAgain = time.Now().Add(tftpRetryWait)
+	if c.file != nil {
+		downloads[tftpFileName] = &tftpDownload{data: c.file}
 	}
 	same := func(a, b net.Addr) bool { return b != nil && a.String() == b.String() }
+	downloadTo := func(from net.Addr) *tftpDownload {
+		for _, d := range downloads {
+			if same(from, d.to) {
+				return d
+			}
+		}
+		return nil
+	}
 	buf := make([]byte, 2048)
 	for {
-		_ = pc.SetReadDeadline(sendAgain)
+		var wake time.Time
+		for _, d := range downloads {
+			if !d.sendAgain.IsZero() && (wake.IsZero() || d.sendAgain.Before(wake)) {
+				wake = d.sendAgain
+			}
+		}
+		_ = pc.SetReadDeadline(wake)
 		n, from, err := pc.ReadFrom(buf)
 		if errors.Is(err, net.ErrClosed) {
 			return
 		}
 		if errors.Is(err, os.ErrDeadlineExceeded) {
-			if tries++; tries > tftpRetries {
-				sendAgain = time.Time{}
-			} else {
-				sendScript()
+			for _, d := range downloads {
+				if d.sendAgain.IsZero() || d.sendAgain.After(time.Now()) {
+					continue
+				}
+				if d.tries++; d.tries > tftpRetries {
+					d.sendAgain = time.Time{}
+				} else {
+					d.send(pc)
+				}
 			}
 			continue
 		}
@@ -107,10 +139,14 @@ func (c *callbackServer) serveTFTP(pc net.PacketConn) {
 			fields := strings.Split(string(buf[2:n]), "\x00")
 			name := fields[0]
 			switch {
-			case op == tftpRRQ && name == tftpScriptName && c.getSeen.CompareAndSwap(0, 1):
-				getter = from
-				sendScript()
-			case op == tftpRRQ && same(from, getter):
+			case op == tftpRRQ && downloads[name] != nil && downloads[name].to == nil:
+				if name == tftpScriptName {
+					c.getSeen.Store(1)
+				}
+				d := downloads[name]
+				d.to, d.block = from, 1
+				d.send(pc)
+			case op == tftpRRQ && downloadTo(from) != nil:
 				// A repeated request: the timer sends the block again.
 			case op == tftpWRQ && name == c.token && c.putSeen.CompareAndSwap(0, 1):
 				putter = from
@@ -127,14 +163,18 @@ func (c *callbackServer) serveTFTP(pc net.PacketConn) {
 			default:
 				fail("not available")
 			}
-		case op == tftpACK && same(from, getter) && !sendAgain.IsZero() && num == uint16(block):
-			if block*tftpBlockSize > len(c.script) {
-				sendAgain = time.Time{} // the router has the whole script
+		case op == tftpACK:
+			d := downloadTo(from)
+			if d == nil || d.sendAgain.IsZero() || num != uint16(d.block) {
 				continue
 			}
-			block++
-			tries = 0
-			sendScript()
+			if d.block*tftpBlockSize > len(d.data) {
+				d.sendAgain = time.Time{} // the router has the whole file
+				continue
+			}
+			d.block++
+			d.tries = 0
+			d.send(pc)
 		case op == tftpDATA && same(from, putter) && !received && num == uint16(next):
 			if err := c.receive(body); err != nil {
 				c.finish(nil, err)

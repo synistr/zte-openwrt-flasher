@@ -9,7 +9,9 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -108,7 +110,7 @@ func (p *tftpPeer) send(b []byte) {
 // exchange sends b until want accepts an answer.
 func (p *tftpPeer) exchange(b []byte, want func(op, num uint16) bool) ([]byte, error) {
 	buf := make([]byte, 2048)
-	for range 20 {
+	for range 100 { // real clients are more patient still
 		p.send(b)
 		_ = p.conn.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
 		for {
@@ -327,18 +329,35 @@ func TestRunWithBusyBoxTFTP(t *testing.T) {
 	}
 	r := &noCurlRouter{tools: []string{"tftp"}, run: func(payload string) error {
 		cmd := strings.TrimSuffix(strings.TrimPrefix(payload, "x;"), ";#")
-		cmd = strings.Replace(cmd, "|sh", `|(printf 'tftp() { `+bb+` tftp "$@"; }\n'; cat)|sh`, 1)
+		cmd = strings.Replace(cmd, "|sh", `|(printf 'tftp() { `+bb+` tftp "$@"; }\n'; sed 's#tftp -g -l#`+bb+` &#')|sh`, 1)
 		if out, err := exec.Command("/bin/sh", "-c", bb+" "+cmd).CombinedOutput(); err != nil {
 			return fmt.Errorf("%w: %s", err, out)
 		}
 		return nil
 	}}
-	res, err := r.start(t).Run(t.Context(), "printf 'hello\\n'; sleep 1; seq 1 20000; exit 7")
+	c := r.start(t)
+	res, err := c.Run(t.Context(), "printf 'hello\\n'; sleep 1; seq 1 20000; exit 7")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.ExitCode != 7 || !strings.HasPrefix(res.Stdout, "hello\n1\n2\n") || !strings.HasSuffix(res.Stdout, "\n20000\n") {
 		t.Fatalf("exit %d, %d bytes", res.ExitCode, len(res.Stdout))
+	}
+
+	want := bytes.Repeat([]byte("0123456789abcdef"), 1<<19)
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "in"), want, 0600); err != nil {
+		t.Fatal(err)
+	}
+	c.cfg.CommandTimeout = time.Minute
+	if _, _, _, err := c.UploadFile(t.Context(), filepath.Join(dir, "in"), filepath.Join(dir, "it's out"), nil); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := os.ReadFile(filepath.Join(dir, "it's out")); err != nil || !bytes.Equal(got, want) {
+		t.Fatalf("copied %d of %d bytes, %v", len(got), len(want), err)
+	}
+	if _, _, _, err := c.UploadBytes(t.Context(), want, "/no-such-folder/x"); err == nil {
+		t.Fatal("a failed copy counts as done")
 	}
 }
 
@@ -371,12 +390,38 @@ func TestRunNamesMissingOrBlockedDownload(t *testing.T) {
 			t.Fatalf("got %v", err)
 		}
 	})
-	t.Run("copying files needs curl", func(t *testing.T) {
-		r := &noCurlRouter{tools: []string{"tftp"}, run: tftpRun([]byte("sh: curl: not found\n"), 127, nil)}
-		if _, _, _, err := r.start(t).UploadBytes(t.Context(), []byte("x"), "/tmp/x"); !errors.Is(err, errNoCurl) {
-			t.Fatalf("got %v", err)
-		}
-	})
+}
+
+func TestTFTPSendsScriptAndFileTogether(t *testing.T) {
+	defer func(d time.Duration) { tftpRetryWait = d }(tftpRetryWait)
+	tftpRetryWait = 30 * time.Millisecond
+	script, file := bytes.Repeat([]byte("s"), 3000), make([]byte, 100*tftpBlockSize)
+	for i := range file {
+		file[i] = byte(i*7 + i>>9)
+	}
+	c := &callbackServer{routerIP: net.IPv4(127, 0, 0, 1), script: script, file: file}
+	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pc.Close()
+	go c.serveTFTP(pc)
+	var wg sync.WaitGroup
+	for name, want := range map[string][]byte{tftpScriptName: script, tftpFileName: file} {
+		wg.Go(func() {
+			p, err := dialTFTP(pc.LocalAddr().String())
+			if err != nil {
+				t.Error(err)
+				return
+			}
+			defer p.conn.Close()
+			p.lose = map[int]bool{2: true, 5: true}
+			if got, err := p.get(name); err != nil || !bytes.Equal(got, want) {
+				t.Errorf("%s: got %d of %d bytes, %v", name, len(got), len(want), err)
+			}
+		})
+	}
+	wg.Wait()
 }
 
 // silentHTTP accepts connections and closes them without an answer, like port
