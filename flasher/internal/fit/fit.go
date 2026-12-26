@@ -527,7 +527,7 @@ func profileFromFIT(info *FITImageInfo) (device.Profile, error) {
 	if len(found) != 1 {
 		return device.Profile{}, fmt.Errorf("embedded device tree identifies %v, expected exactly one supported ZTE profile", info.DeviceTreeCompatibles)
 	}
-	return found[0], nil
+	return found[0], found[0].CheckInstallable()
 }
 
 // ValidateMF289FUBoot enforces Vodafone DE B08 U-Boot 2012.07 compatibility rules on a parsed FIT.
@@ -745,6 +745,9 @@ func verifySysupgrade(path, defaults string) (*SysupgradeReport, error) {
 	if selected == nil {
 		return nil, errors.New("sysupgrade archive contains no supported ZTE profile")
 	}
+	if err := profile.CheckInstallable(); err != nil {
+		return nil, err
+	}
 	controlBytes, kernelBytes, rootBytes := selected.control, selected.kernel, selected.root
 	prefix := "sysupgrade-" + profile.OpenWrtProfile
 	if len(controlBytes) == 0 || len(kernelBytes) == 0 || len(rootBytes) == 0 {
@@ -847,6 +850,7 @@ type BackupAuditReport struct {
 	RootfsMTD       int      `json:"rootfs_mtd"`
 	UBootBanner     string   `json:"uboot_banner"`
 	IsUBoot201207   bool     `json:"is_uboot_2012_07"`
+	UBootExpected   bool     `json:"uboot_expected"` // the version this model ships with
 	IsVodafoneDE    bool     `json:"is_vodafone_de"`
 	HasBootIPQ      bool     `json:"has_bootipq"`
 	ARTValid        bool     `json:"art_valid"`
@@ -884,17 +888,17 @@ func extractPrintableBanner(data []byte, prefix []byte) string {
 func AuditBackupBytesForProfile(profile device.Profile, uboot, art, rootfs []byte) (*BackupAuditReport, error) {
 	rep := &BackupAuditReport{DeviceID: profile.ID, RootfsMTD: profile.RootfsMTD, HardwareVariant: "unknown"}
 
-	if len(uboot) != 786432 {
-		return nil, fmt.Errorf("mtd%02d.bin size mismatch: got %d bytes, expected 786432", profile.UBootMTD, len(uboot))
-	}
-	if len(art) != 524288 {
-		return nil, fmt.Errorf("mtd%02d.bin size mismatch: got %d bytes, expected 524288", profile.ARTMTD, len(art))
-	}
-	if len(rootfs) != int(device.RootfsSize) {
-		return nil, fmt.Errorf("mtd%02d.bin size mismatch: got %d bytes, expected %d", profile.RootfsMTD, len(rootfs), device.RootfsSize)
+	for _, dump := range []struct {
+		mtd  int
+		data []byte
+	}{{profile.UBootMTD, uboot}, {profile.ARTMTD, art}, {profile.RootfsMTD, rootfs}} {
+		if want := profile.Size(dump.mtd); int64(len(dump.data)) != want {
+			return nil, fmt.Errorf("mtd%02d.bin size mismatch: got %d bytes, expected %d", dump.mtd, len(dump.data), want)
+		}
 	}
 
-	rep.UBootBanner = extractPrintableBanner(uboot, []byte("U-Boot 2012.07"))
+	rep.UBootBanner = extractPrintableBanner(uboot, []byte(profile.UBootVersion))
+	rep.UBootExpected = rep.UBootBanner != ""
 	if rep.UBootBanner == "" {
 		rep.UBootBanner = extractPrintableBanner(uboot, []byte("U-Boot "))
 	}
@@ -902,20 +906,19 @@ func AuditBackupBytesForProfile(profile device.Profile, uboot, art, rootfs []byt
 	rep.IsVodafoneDE = bytes.Contains(uboot, []byte("VDFDE_CPE"))
 	rep.HasBootIPQ = bytes.Contains(uboot, []byte("bootipq"))
 
-	if !rep.IsUBoot201207 {
-		rep.Warnings = append(rep.Warnings, fmt.Sprintf("U-Boot 2012.07 banner not detected in mtd%02d.bin — verify bootloader compatibility before flashing.", profile.UBootMTD))
+	if !rep.UBootExpected {
+		rep.Warnings = append(rep.Warnings, fmt.Sprintf("%s banner not detected in mtd%02d.bin — verify bootloader compatibility before flashing.", profile.UBootVersion, profile.UBootMTD))
 	}
 
-	art2gPopulated := !isAllFF(art[0x1000 : 0x1000+256])
-	art5gPopulated := !isAllFF(art[0x5000 : 0x5000+256])
-	artPciePopulated := !isAllFF(art[0x9000 : 0x9000+256])
-	rep.ARTValid = art2gPopulated && art5gPopulated
-	if !rep.ARTValid {
-		return nil, fmt.Errorf("mtd%02d.bin (0:ART) appears blank or invalid at Wi-Fi calibration offsets 0x1000/0x5000", profile.ARTMTD)
+	for _, off := range profile.ARTOffsets {
+		if isAllFF(art[off : off+256]) {
+			return nil, fmt.Errorf("mtd%02d.bin (0:ART) appears blank at Wi-Fi calibration offset 0x%x", profile.ARTMTD, off)
+		}
 	}
-	if profile.ID == device.MF286D {
-		rep.HardwareVariant = "MF286D"
-	} else if artPciePopulated {
+	rep.ARTValid = true
+	if profile.ID != device.MF289F {
+		rep.HardwareVariant = strings.ToUpper(profile.ID)
+	} else if !isAllFF(art[0x9000 : 0x9000+256]) {
 		rep.HardwareVariant = "Ver.A(T1)"
 	} else {
 		rep.HardwareVariant = "Ver.A(T2)"

@@ -901,6 +901,9 @@ func TestOptionalChangesVerifyRunningVersion(t *testing.T) {
 
 func TestStage2RejectsUnusableRootBeforeRouterIO(t *testing.T) {
 	for _, p := range device.Profiles() {
+		if !p.Installable {
+			continue
+		}
 		t.Run(p.ID, func(t *testing.T) {
 			kernel := testdata.BuildFIT(p.OpenWrtProfile, p.FITCompatible, p.Model, "ARM OpenWrt Linux-6.12.112", "sha1", false)
 			root := testdata.BuildTestRoot(p.OpenWrtProfile, nil, "25.12.6", "", "6.12.112", func(dir string) {

@@ -701,6 +701,63 @@ func TestAuditMF286DBackupRoles(t *testing.T) {
 	}
 }
 
+func TestAuditMF297DBackup(t *testing.T) {
+	profile, _ := device.ByID(device.MF297D)
+	blank := func(mtd int) []byte { return bytes.Repeat([]byte{0xff}, int(profile.Size(mtd))) }
+	uboot, art, rootfs := blank(profile.UBootMTD), blank(profile.ARTMTD), blank(profile.RootfsMTD)
+	copy(uboot[256:], "U-Boot 2016.01 (May 08 2024 - 12:53:53 +0800)\x00bootipq\x00")
+	copy(art[0x1000:], []byte{1, 2, 3, 4})
+	copy(rootfs, "UBI#")
+	copy(rootfs[4096:], []byte{0xd0, 0x0d, 0xfe, 0xed})
+	if _, err := AuditBackupBytesForProfile(profile, uboot, art, rootfs); err == nil || !strings.Contains(err.Error(), "0x26800") {
+		t.Fatalf("missing 5 GHz calibration: %v", err)
+	}
+	copy(art[0x26800:], []byte{5, 6, 7, 8})
+	rep, err := AuditBackupBytesForProfile(profile, uboot, art, rootfs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !rep.UBootExpected || rep.IsUBoot201207 || !rep.HasBootIPQ || rep.HardwareVariant != "MF297D" || rep.RootfsMTD != 21 || !rep.RootfsHasRawFIT || len(rep.Warnings) != 0 {
+		t.Fatalf("unexpected audit: %+v", rep)
+	}
+	copy(uboot[256:], "U-Boot 2012.07")
+	if rep, err = AuditBackupBytesForProfile(profile, uboot, art, rootfs); err != nil || rep.UBootExpected || len(rep.Warnings) != 1 {
+		t.Fatalf("other U-Boot version: %+v, %v", rep, err)
+	}
+}
+
+// No image for this model may reach the router before OpenWrt supports it.
+func TestImagesForUninstallableModelAreRejected(t *testing.T) {
+	p, _ := device.ByID(device.MF297D)
+	kernel := testdata.BuildFIT(p.OpenWrtProfile, p.FITCompatible, p.Model, "ARM OpenWrt Linux-6.12.112", "sha1", false)
+	path := filepath.Join(t.TempDir(), "image")
+	if err := os.WriteFile(path, kernel, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifyInitramfs(path, false); err == nil || !strings.Contains(err.Error(), "no image for the ZTE MF297D") {
+		t.Fatalf("initramfs: %v", err)
+	}
+	var archive bytes.Buffer
+	tw := tar.NewWriter(&archive)
+	for name, data := range map[string][]byte{"CONTROL": []byte("BOARD=zte_mf297d\n"), "kernel": kernel, "root": []byte("hsqs")} {
+		if err := tw.WriteHeader(&tar.Header{Name: "sysupgrade-zte_mf297d/" + name, Mode: 0644, Size: int64(len(data))}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := tw.Write(data); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, archive.Bytes(), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerifySysupgrade(path); err == nil || !strings.Contains(err.Error(), "no image for the ZTE MF297D") {
+		t.Fatalf("sysupgrade: %v", err)
+	}
+}
+
 func TestRootFilesystemMustContainWorkingComponents(t *testing.T) {
 	kernel := buildSyntheticFIT(ExpectedDefaultConfig, uint32(ExpectedLoadEntry), uint32(ExpectedLoadEntry), "sha1", false)
 	for _, tc := range []struct{ name, file, change, want string }{

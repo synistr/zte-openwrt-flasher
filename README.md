@@ -16,7 +16,8 @@ Supported models work across carrier firmwares as long as the 20-partition flash
 |---|---|---|
 | ZTE MF289F | ✅ Supported | Confirmed on Vodafone DE [B08](https://github.com/synistr/zte-openwrt-flasher/issues/19) and [B11](https://github.com/synistr/zte-openwrt-flasher/issues/13#issuecomment-7873890027), Vodafone IT [B10](https://github.com/synistr/zte-openwrt-flasher/issues/20) and [B15](https://github.com/synistr/zte-openwrt-flasher/issues/23), and T-Mobile PL [B03](https://github.com/synistr/zte-openwrt-flasher/issues/22). Our own router is Ver.A T2; [T1](guides/01-hardware-mtd-and-backup.md) not yet confirmed. |
 | ZTE MF286D | ✅ Supported | Confirmed on [TIM Italy B14](https://github.com/synistr/zte-openwrt-flasher/issues/18), [Elisa B11](https://github.com/synistr/zte-openwrt-flasher/issues/21), [Nordic B11](https://github.com/synistr/zte-openwrt-flasher/issues/24) and [Nordic B14](https://github.com/synistr/zte-openwrt-flasher/issues/1#issuecomment-7711742005); Nordic B14 has a known modem firmware issue. |
-| MF289D, MF297D, MF287 Pro, MF286C, MF282+ | 📋 [Submit report][device-report] | No profile yet. A read-only report helps add support. |
+| ZTE MF297D | 🧪 Backup only | Root access confirmed on [Turkcell B18](https://github.com/synistr/zte-openwrt-flasher/issues/27#issuecomment-8076434921). ZTE2WRT recognizes the router and can back it up. OpenWrt has no image for it yet, so it can’t be installed. |
+| MF289D, MF287 Pro, MF286C, MF282+ | 📋 [Submit report][device-report] | No profile yet. A read-only report helps add support. |
 | MF287+, MF286R, MF286A, MF286 | ⚠️ Unsupported | Stock firmware lacks the root access method used by ZTE2WRT. |
 
 [device-report]: https://github.com/synistr/zte-openwrt-flasher/issues/new?template=compatibility_report.yml

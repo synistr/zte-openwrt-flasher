@@ -271,14 +271,15 @@ export function nextAction(st, view, ctx) {
 
 // Detected router: the flash layout decides support and the model. Returns
 // { state, deviceId } with state one of none, noaccess (the check failed),
-// supported (layout matches a profile), unsupported (layout differs), or
-// unknown (layout not readable).
+// supported (layout matches a profile), noimage (it matches, but OpenWrt has no
+// image for the model yet), unsupported (layout differs), or unknown (layout
+// not readable).
 export function routerVerdict(st) {
   const root = st.stock_root;
   const layout = st.router_layout;
   if (!root) return { state: st.router_access?.failed ? "noaccess" : "none", deviceId: "" };
   if (layout?.checked && !layout.match) return { state: "unsupported", deviceId: "" };
   const deviceId = (layout?.match && layout.device_id) || root.device_id || "";
-  if (layout?.checked && layout.match) return { state: "supported", deviceId };
+  if (layout?.checked && layout.match) return { state: layout.no_image ? "noimage" : "supported", deviceId };
   return { state: "unknown", deviceId };
 }

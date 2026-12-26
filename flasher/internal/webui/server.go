@@ -1024,7 +1024,7 @@ func (s *Server) handleBackupAutoStart(w http.ResponseWriter, r *http.Request) {
 		writeJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	ctx, err := s.State.startTask(tr(en, "Automatisches 20-Partitionen-Vollbackup", "Automatic 20-partition full backup"), true)
+	ctx, err := s.State.startTask(tr(en, "Automatisches Vollbackup", "Automatic full backup"), true)
 	if err != nil {
 		writeJSONError(w, http.StatusConflict, err.Error())
 		return
@@ -1081,9 +1081,9 @@ func (s *Server) handleBackupAutoStart(w http.ResponseWriter, r *http.Request) {
 		s.State.backupManifest = manifest
 		s.State.mu.Unlock()
 		s.State.Log("ok", "backup", fmt.Sprintf(tr(en,
-			"Vollbackup und Offline-Audit bestanden: 20 Partitionen, %d Bytes, Variante %s",
-			"Full backup and offline audit passed: 20 partitions, %d bytes, variant %s",
-		), manifest.TotalBytes, manifest.Audit.HardwareVariant))
+			"Vollbackup und Offline-Audit bestanden: %d Partitionen, %d Bytes, Variante %s",
+			"Full backup and offline audit passed: %d partitions, %d bytes, variant %s",
+		), len(manifest.Partitions), manifest.TotalBytes, manifest.Audit.HardwareVariant))
 		s.State.finishTask(nil)
 	}()
 	writeJSON(w, http.StatusAccepted, map[string]any{"started": true})
@@ -1337,8 +1337,8 @@ func (s *Server) handleBackupVerifyExisting(w http.ResponseWriter, r *http.Reque
 	go func() {
 		_ = ctx
 		s.State.Log("info", "backup", tr(en,
-			"Verifiziere alle 20 Dateien (mtd00.bin..mtd19.bin) + U-Boot/ART/UBI-Audit in: ",
-			"Verifying all 20 files (mtd00.bin..mtd19.bin) and U-Boot/ART/UBI audit in: ")+dir)
+			"Prüfe alle Sicherungsdateien + U-Boot/ART/UBI-Audit in: ",
+			"Verifying all backup files and U-Boot/ART/UBI audit in: ")+dir)
 		var manifest *backup.Manifest
 		var vErr error
 		if req.DeviceID != "" {
@@ -1356,9 +1356,9 @@ func (s *Server) handleBackupVerifyExisting(w http.ResponseWriter, r *http.Reque
 		s.State.backupManifest = manifest
 		s.State.mu.Unlock()
 		s.State.Log("ok", "backup", fmt.Sprintf(tr(en,
-			"Vorhandenes Backup VERIFIED_OK: 20 Partitionen (130 MiB), U-Boot=%q, Variante=%s, RawFIT=%v",
-			"Existing backup VERIFIED_OK: 20 partitions (130 MiB), U-Boot=%q, variant=%s, RawFIT=%v"),
-			manifest.Audit.UBootBanner, manifest.Audit.HardwareVariant, manifest.Audit.MTD17HasRawFIT))
+			"Vorhandenes Backup VERIFIED_OK: %d Partitionen (%d MiB), U-Boot=%q, Variante=%s, RawFIT=%v",
+			"Existing backup VERIFIED_OK: %d partitions (%d MiB), U-Boot=%q, variant=%s, RawFIT=%v"),
+			len(manifest.Partitions), manifest.TotalBytes>>20, manifest.Audit.UBootBanner, manifest.Audit.HardwareVariant, manifest.Audit.MTD17HasRawFIT))
 		s.State.finishTask(nil)
 	}()
 	writeJSON(w, http.StatusAccepted, map[string]any{"started": true})

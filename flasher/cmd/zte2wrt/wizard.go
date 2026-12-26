@@ -1211,8 +1211,15 @@ func cmdWizard(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return 2
 	}
 	opts.lang = lang
-	if _, ok := device.ByID(opts.deviceID); !ok {
+	profile, ok := device.ByID(opts.deviceID)
+	if !ok {
 		fmt.Fprintf(stderr, "ERROR: unsupported --device %q (allowed: mf289f, mf286d)\n", opts.deviceID)
+		return 2
+	}
+	if !profile.Installable {
+		fmt.Fprintf(stderr, trLang(lang,
+			"FEHLER: Für den %s gibt es noch kein OpenWrt-Image, eine Installation ist daher nicht möglich. Eine Sicherung erstellst du mit \"zte2wrt backup\".\n",
+			"ERROR: OpenWrt has no image for the %s yet, so it can't be installed. You can make a backup with \"zte2wrt backup\".\n"), profile.Model)
 		return 2
 	}
 	if _, err := parseWizardStartStep(opts.fromStep); err != nil {

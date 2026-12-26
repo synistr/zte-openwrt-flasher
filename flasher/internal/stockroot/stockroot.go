@@ -67,8 +67,8 @@ var (
 // installation profile. Other builds are not blocked here; callers warn and let
 // the user choose to continue while MTD/UBI/FIT guards still apply.
 func IsVerifiedFirmware(firmware string) bool {
-	_, ok := device.ByStockFirmware(firmware)
-	return ok
+	p, ok := device.ByStockFirmware(firmware)
+	return ok && p.Installable
 }
 
 // IsMF286DNordicB14 reports whether firmware matches the MF286D Nordic B14
@@ -567,10 +567,10 @@ func newCallbackServer(cfg Config, command, token string, dst io.Writer, combine
 		marker:   regexp.MustCompile(`\n` + token + `([0-9]{1,3})\n$`),
 	}
 	var (
-		ln  net.Listener
-		pc  net.PacketConn
-		put string
-		err error
+		ln         net.Listener
+		pc         net.PacketConn
+		setup, put string
+		err        error
 	)
 	if useTFTP {
 		pc, err = net.ListenPacket("udp4", net.JoinHostPort(localIP, "0"))
@@ -584,7 +584,7 @@ func newCallbackServer(cfg Config, command, token string, dst io.Writer, combine
 		port := strconv.Itoa(pc.LocalAddr().(*net.UDPAddr).Port)
 		c.closer, c.addr = pc, pc.LocalAddr().String()+"/udp"
 		c.payload = "x;tftp -gl- -r" + tftpScriptName + " " + localIP + " " + port + "|sh;#"
-		put = "tftp -pl- -r" + token + " " + localIP + " " + port
+		setup, put = tftpPutScript(token, localIP, port)
 	} else {
 		c.addr = ln.Addr().String()
 		// This is the exact live-verified DE B08 0xd1 injection primitive.
@@ -599,7 +599,7 @@ func newCallbackServer(cfg Config, command, token string, dst io.Writer, combine
 		groupEnd = "} 2>&1 | "
 	}
 	c.script = []byte("PATH=/sbin:/usr/sbin:/bin:/usr/bin; export PATH\n" +
-		"{\n" +
+		setup + "{\n" +
 		cmdLine +
 		"rc=$?\n" +
 		"printf '\\n" + token + "%d\\n' \"$rc\"\n" +

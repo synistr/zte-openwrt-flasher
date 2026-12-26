@@ -10,6 +10,7 @@ import (
 const (
 	MF289F = "mf289f"
 	MF286D = "mf286d"
+	MF297D = "mf297d"
 
 	ExpectedLEBSize    = int64(126976)
 	RootfsSize         = int64(0x1d00000)
@@ -29,10 +30,16 @@ type PartitionSpec struct {
 	EraseSize     int64  `json:"erase_size"`
 	IsNAND        bool   `json:"is_nand"`
 	Critical      bool   `json:"critical"`
+	// PlainRead is set where the stock firmware has no nanddump. A bad block
+	// then holds whatever the chip returns instead of padding.
+	PlainRead bool `json:"plain_read,omitempty"`
 }
 
 // DumpCmd returns the read-only backup command for this flash type.
 func (p PartitionSpec) DumpCmd() string {
+	if p.PlainRead {
+		return "cat /dev/" + p.MTD
+	}
 	if p.IsNAND {
 		return fmt.Sprintf("nanddump -q --bb=padbad /dev/%s", p.MTD)
 	}
@@ -41,6 +48,9 @@ func (p PartitionSpec) DumpCmd() string {
 
 // Method is the backup manifest method for this flash type.
 func (p PartitionSpec) Method() string {
+	if p.PlainRead {
+		return "mtd-char"
+	}
 	if p.IsNAND {
 		return "nanddump-padbad-data-only"
 	}
@@ -49,21 +59,56 @@ func (p PartitionSpec) Method() string {
 
 // Profile binds image identity to one exact partition layout.
 type Profile struct {
-	ID               string          `json:"id"`
-	Model            string          `json:"model"`
-	StockFirmware    string          `json:"stock_firmware"`
-	TestedFirmwares  []string        `json:"tested_firmwares,omitempty"`
-	OpenWrtBoard     string          `json:"openwrt_board"`
-	OpenWrtProfile   string          `json:"openwrt_profile"`
-	FITCompatible    string          `json:"fit_compatible"`
-	RootfsMTD        int             `json:"rootfs_mtd"`
-	ARTMTD           int             `json:"art_mtd"`
-	MacMTD           int             `json:"mac_mtd"`
-	ConfigMTD        int             `json:"config_mtd"`
-	WebMTD           int             `json:"web_mtd"`
-	UBootMTD         int             `json:"uboot_mtd"`
-	ExpectedModemUSB string          `json:"expected_modem_usb"`
-	Partitions       []PartitionSpec `json:"partitions"`
+	ID               string   `json:"id"`
+	Model            string   `json:"model"`
+	StockFirmware    string   `json:"stock_firmware"`
+	TestedFirmwares  []string `json:"tested_firmwares,omitempty"`
+	OpenWrtBoard     string   `json:"openwrt_board"`
+	OpenWrtProfile   string   `json:"openwrt_profile"`
+	FITCompatible    string   `json:"fit_compatible"`
+	RootfsMTD        int      `json:"rootfs_mtd"`
+	ARTMTD           int      `json:"art_mtd"`
+	MacMTD           int      `json:"mac_mtd"`
+	ConfigMTD        int      `json:"config_mtd"`
+	WebMTD           int      `json:"web_mtd"`
+	UBootMTD         int      `json:"uboot_mtd"`
+	ExpectedModemUSB string   `json:"expected_modem_usb"`
+	UBootVersion     string   `json:"uboot_version"`
+	// Installable is false while OpenWrt has no image for the model. ZTE2WRT
+	// then recognizes the router and backs it up, but rejects every image.
+	Installable bool `json:"installable"`
+	// StreamBackup is set where the stock firmware has no curl. The root
+	// transport then carries the dumps itself.
+	StreamBackup bool            `json:"stream_backup,omitempty"`
+	ARTOffsets   []int           `json:"-"` // Wi-Fi calibration that must not be blank
+	Partitions   []PartitionSpec `json:"partitions"`
+}
+
+// TotalBytes is the exact size of a full backup.
+func (p Profile) TotalBytes() int64 {
+	var sum int64
+	for _, spec := range p.Partitions {
+		sum += spec.ExpectedSize
+	}
+	return sum
+}
+
+// Size returns the size of one partition, or 0 if the profile has no such index.
+func (p Profile) Size(mtd int) int64 {
+	for _, spec := range p.Partitions {
+		if spec.Index == mtd {
+			return spec.ExpectedSize
+		}
+	}
+	return 0
+}
+
+// CheckInstallable rejects models OpenWrt has no image for.
+func (p Profile) CheckInstallable() error {
+	if p.Installable {
+		return nil
+	}
+	return fmt.Errorf("OpenWrt has no image for the %s yet, so ZTE2WRT can only identify and back it up", p.Model)
 }
 
 func part(index int, name string, size int64, nand, critical bool) PartitionSpec {
@@ -89,6 +134,7 @@ var mf289f = Profile{
 	OpenWrtBoard: "zte,mf289f", OpenWrtProfile: "zte_mf289f", FITCompatible: "zte,mf289f",
 	RootfsMTD: 17, ARTMTD: 9, MacMTD: 10, ConfigMTD: 12, WebMTD: 16, UBootMTD: 6,
 	ExpectedModemUSB: "19d2:1432",
+	UBootVersion:     "U-Boot 2012.07", Installable: true, ARTOffsets: []int{0x1000, 0x5000},
 	Partitions: []PartitionSpec{
 		part(0, "0:SBL1", 0x040000, false, true),
 		part(1, "0:MIBIB", 0x020000, false, true),
@@ -124,6 +170,7 @@ var mf286d = Profile{
 	OpenWrtBoard: "zte,mf286d", OpenWrtProfile: "zte_mf286d", FITCompatible: "zte,mf286d",
 	RootfsMTD: 9, ARTMTD: 1, MacMTD: 2, ConfigMTD: 4, WebMTD: 8, UBootMTD: 18,
 	ExpectedModemUSB: "19d2:1485",
+	UBootVersion:     "U-Boot 2012.07", Installable: true, ARTOffsets: []int{0x1000, 0x5000},
 	Partitions: []PartitionSpec{
 		part(0, "fota-flag", 0x0a0000, true, false),
 		{Index: 1, MTD: "mtd1", File: "mtd01.bin", ExpectedName: "0:ART", OpenWrtName: "ART", ExpectedSize: 0x080000, EraseSize: 0x20000, IsNAND: true, Critical: true},
@@ -148,14 +195,59 @@ var mf286d = Profile{
 	},
 }
 
-// Profiles returns copies of all supported profiles.
+func plainPart(index int, name string, size int64, critical bool) PartitionSpec {
+	p := part(index, name, size, true, critical)
+	p.PlainRead = true
+	return p
+}
+
+// The layout, U-Boot version and modem come from the report in issue #27
+// (Turkcell B18). Calibration starts at 0x1000 for the IPQ5018 radio and at
+// 0x26800 for the QCN6122.
+var mf297d = Profile{
+	ID: MF297D, Model: "ZTE MF297D", StockFirmware: "CR_TKCTURMF297DV1.0.0B18",
+	OpenWrtBoard: "zte,mf297d", OpenWrtProfile: "zte_mf297d", FITCompatible: "zte,mf297d",
+	RootfsMTD: 21, ARTMTD: 13, MacMTD: 16, ConfigMTD: 17, WebMTD: 20, UBootMTD: 11,
+	ExpectedModemUSB: "19d2:1485",
+	UBootVersion:     "U-Boot 2016.01", StreamBackup: true, ARTOffsets: []int{0x1000, 0x26800},
+	Partitions: []PartitionSpec{
+		plainPart(0, "0:SBL1", 0x080000, true),
+		plainPart(1, "0:MIBIB", 0x080000, true),
+		plainPart(2, "0:BOOTCONFIG", 0x040000, true),
+		plainPart(3, "0:BOOTCONFIG1", 0x040000, true),
+		plainPart(4, "0:QSEE", 0x100000, true),
+		plainPart(5, "0:QSEE_1", 0x100000, true),
+		plainPart(6, "0:DEVCFG", 0x040000, true),
+		plainPart(7, "0:DEVCFG_1", 0x040000, true),
+		plainPart(8, "0:CDT", 0x040000, true),
+		plainPart(9, "0:CDT_1", 0x040000, true),
+		plainPart(10, "0:APPSBLENV", 0x080000, true),
+		plainPart(11, "0:APPSBL", 0x140000, true),
+		plainPart(12, "0:APPSBL_1", 0x140000, true),
+		plainPart(13, "0:ART", 0x100000, true),
+		plainPart(14, "0:TRAINING", 0x080000, true),
+		plainPart(15, "fota-flag", 0x0a0000, false),
+		plainPart(16, "mac", 0x080000, true),
+		plainPart(17, "cfg-param", 0x1400000, true),
+		plainPart(18, "log", 0x600000, false),
+		plainPart(19, "oops", 0x0a0000, false),
+		plainPart(20, "web", 0x800000, true),
+		plainPart(21, "rootfs", 0x3a00000, true),
+		plainPart(22, "openwrt_data", 0x200000, false),
+		plainPart(23, "data", 0x3500000, false),
+		plainPart(24, "fota", 0x6240000, false),
+	},
+}
+
+// Profiles returns copies of all known profiles.
 func Profiles() []Profile {
-	return []Profile{clone(mf289f), clone(mf286d)}
+	return []Profile{clone(mf289f), clone(mf286d), clone(mf297d)}
 }
 
 func clone(p Profile) Profile {
 	p.TestedFirmwares = append([]string(nil), p.TestedFirmwares...)
 	p.Partitions = append([]PartitionSpec(nil), p.Partitions...)
+	p.ARTOffsets = append([]int(nil), p.ARTOffsets...)
 	return p
 }
 

@@ -115,9 +115,10 @@ export function audit(t, a, profile, fallbackMTD) {
   const rootfsMTD = a.rootfs_mtd ?? profile?.rootfs_mtd ?? fallbackMTD ?? "?";
   const hasUBI = a.rootfs_has_ubi ?? a.mtd17_has_ubi;
   const rawFIT = a.rootfs_has_raw_fit ?? a.mtd17_has_raw_fit;
+  const uboot = a.uboot_expected || a.is_uboot_2012_07; // older backups only have the second one
   return result(a.art_valid && hasUBI ? "ok" : "warn", t("audit.title"), "",
     checks([
-      [a.is_uboot_2012_07 ? "ok" : "warn", esc(t(a.is_uboot_2012_07 ? "audit.uboot" : "audit.ubootOther"))],
+      [uboot ? "ok" : "warn", esc(t(uboot ? "audit.uboot" : "audit.ubootOther", { v: profile?.uboot_version || "U-Boot 2012.07" }))],
       [a.art_valid ? "ok" : "bad", esc(t(a.art_valid ? "audit.art" : "audit.artBad", { mtd: artMTD }))],
       [hasUBI ? "ok" : "bad", esc(t(hasUBI ? "audit.ubi" : "audit.ubiBad", { mtd: rootfsMTD }))],
       a.hardware_variant && ["neutral", esc(t("audit.variant", { v: a.hardware_variant }))],
@@ -125,7 +126,7 @@ export function audit(t, a, profile, fallbackMTD) {
     ]) +
     disclosure(t("common.techDetails"), kv([
       [t("rep.ubootBanner"), esc(a.uboot_banner || t("common.unknown"))],
-      [t("rep.ubootFlags"), esc(`2012.07: ${yesNo(t, a.is_uboot_2012_07)}, VDFDE_CPE: ${yesNo(t, a.is_vodafone_de)}, bootipq: ${yesNo(t, a.has_bootipq)}`)],
+      [t("rep.ubootFlags"), esc(`${(profile?.uboot_version || "2012.07").replace(/^U-Boot /, "")}: ${yesNo(t, uboot)}, VDFDE_CPE: ${yesNo(t, a.is_vodafone_de)}, bootipq: ${yesNo(t, a.has_bootipq)}`)],
       [`mtd${rootfsMTD} rootfs`, esc(`UBI: ${yesNo(t, hasUBI)}, raw d00dfeed: ${yesNo(t, rawFIT)}`)],
     ]))
   );

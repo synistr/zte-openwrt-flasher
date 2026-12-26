@@ -81,3 +81,37 @@ const PermanentMounts = `/dev/root /rom squashfs ro,relatime,errors=continue 0 0
 /dev/ubi0_2 /overlay ubifs rw,noatime,assert=read-only,ubi=0,vol=2 0 0
 overlayfs:/overlay / overlay rw,noatime,lowerdir=/,upperdir=/overlay/upper,workdir=/overlay/work,uuid=on 0 0
 `
+
+// StockMF297DMTD is the Turkcell B18 table from the report in issue #27, including
+// the dynamic gluebi volumes mtd25 to mtd28.
+const StockMF297DMTD = `dev:    size   erasesize  name
+mtd0: 00080000 00020000 "0:SBL1"
+mtd1: 00080000 00020000 "0:MIBIB"
+mtd2: 00040000 00020000 "0:BOOTCONFIG"
+mtd3: 00040000 00020000 "0:BOOTCONFIG1"
+mtd4: 00100000 00020000 "0:QSEE"
+mtd5: 00100000 00020000 "0:QSEE_1"
+mtd6: 00040000 00020000 "0:DEVCFG"
+mtd7: 00040000 00020000 "0:DEVCFG_1"
+mtd8: 00040000 00020000 "0:CDT"
+mtd9: 00040000 00020000 "0:CDT_1"
+mtd10: 00080000 00020000 "0:APPSBLENV"
+mtd11: 00140000 00020000 "0:APPSBL"
+mtd12: 00140000 00020000 "0:APPSBL_1"
+mtd13: 00100000 00020000 "0:ART"
+mtd14: 00080000 00020000 "0:TRAINING"
+mtd15: 000a0000 00020000 "fota-flag"
+mtd16: 00080000 00020000 "mac"
+mtd17: 01400000 00020000 "cfg-param"
+mtd18: 00600000 00020000 "log"
+mtd19: 000a0000 00020000 "oops"
+mtd20: 00800000 00020000 "web"
+mtd21: 03a00000 00020000 "rootfs"
+mtd22: 00200000 00020000 "openwrt_data"
+mtd23: 03500000 00020000 "data"
+mtd24: 06240000 00020000 "fota"
+mtd25: 004549dc 0001f000 "kernel"
+mtd26: 0036c000 0001f000 "wifi_fw"
+mtd27: 00004800 0001f000 "bt_fw"
+mtd28: 0175f000 0001f000 "ubi_rootfs"
+`

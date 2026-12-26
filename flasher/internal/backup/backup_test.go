@@ -4,14 +4,17 @@ import (
 	"bytes"
 	"context"
 	"crypto/md5"
+	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -54,6 +57,109 @@ func TestDetectMF286DLayout(t *testing.T) {
 	entries["mtd9"] = MTDEntry{Dev: "mtd9", Size: 0x1d00000, EraseSize: 0x10000, Name: "rootfs"}
 	if err := ValidateMTDTable(entries, profile, true); err == nil || !strings.Contains(err.Error(), "erase size") {
 		t.Fatalf("expected strict erase-size failure, got %v", err)
+	}
+}
+
+func TestDetectMF297DLayout(t *testing.T) {
+	entries, err := ParseProcMTD(testdata.StockMF297DMTD)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := CompareLayout(entries)
+	if !layout.Match || layout.DeviceID != device.MF297D || !layout.NoImage {
+		t.Fatalf("unexpected layout: %+v", layout)
+	}
+	profile, _ := device.ByID(device.MF297D)
+	if len(entries) != 29 || entries["mtd25"].Name != "kernel" || len(profile.Partitions) != 25 {
+		t.Fatalf("%d entries, %d partitions", len(entries), len(profile.Partitions))
+	}
+	// Any other table stops here, whichever firmware reported it.
+	for mtd := range profile.Partitions {
+		spec := profile.Partitions[mtd]
+		changed := maps.Clone(entries)
+		e := changed[spec.MTD]
+		e.Size += 0x20000
+		changed[spec.MTD] = e
+		got := CompareLayout(changed)
+		if got.Match || got.NoImage || got.Closest != device.MF297D || len(got.Diffs) != 1 {
+			t.Fatalf("changed %s: %+v", spec.MTD, got)
+		}
+	}
+}
+
+// plainReadRunner is a router whose stock firmware has neither curl nor
+// nanddump. It returns dumps of the right size filled with the partition index.
+type plainReadRunner struct {
+	mtd      string
+	stopAt   string
+	commands []string
+}
+
+func (r *plainReadRunner) Mode() string { return "test" }
+
+func (r *plainReadRunner) dump(cmd string) []byte {
+	profile, _ := device.ByID(device.MF297D)
+	for _, spec := range profile.Partitions {
+		if cmd == "cat /dev/"+spec.MTD {
+			return bytes.Repeat([]byte{byte(spec.Index)}, int(spec.ExpectedSize))
+		}
+	}
+	return nil
+}
+
+func (r *plainReadRunner) Run(_ context.Context, cmd string) (*transport.ShellResult, error) {
+	r.commands = append(r.commands, cmd)
+	if cmd == "cat /proc/mtd" {
+		return &transport.ShellResult{Stdout: r.mtd}, nil
+	}
+	if strings.Contains(cmd, "MTD_OK device=mf297d") {
+		return &transport.ShellResult{Stdout: "MTD_OK device=mf297d\n"}, nil
+	}
+	sum := md5.Sum(r.dump(strings.TrimSuffix(cmd, " | md5sum")))
+	return &transport.ShellResult{Stdout: hex.EncodeToString(sum[:]) + "  -\n"}, nil
+}
+
+func (r *plainReadRunner) Stream(_ context.Context, cmd string, dst io.Writer) (*transport.ShellResult, error) {
+	r.commands = append(r.commands, cmd)
+	if strings.HasSuffix(cmd, "/"+r.stopAt) {
+		return nil, context.Canceled
+	}
+	data := r.dump(cmd)
+	if _, err := dst.Write(data); err != nil {
+		return nil, err
+	}
+	m, s := md5.Sum(data), sha256.Sum256(data)
+	return &transport.ShellResult{Bytes: int64(len(data)), MD5: hex.EncodeToString(m[:]), SHA256: hex.EncodeToString(s[:])}, nil
+}
+
+func TestBackupWithoutCurlAndNanddump(t *testing.T) {
+	dir := t.TempDir()
+	r := &plainReadRunner{mtd: testdata.StockMF297DMTD, stopAt: "mtd6"}
+	var log []string
+	onLog := func(s string) { log = append(log, s) }
+	if _, err := RunRelayBackup(t.Context(), r, "127.0.0.1", "127.0.0.1", dir, nil, onLog); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+	if len(log) != 1 || !strings.Contains(log[0], "MTD_OK device=mf297d") {
+		t.Fatalf("preflight log %q", log)
+	}
+	for _, cmd := range r.commands {
+		if strings.Contains(cmd, "curl") || strings.Contains(cmd, "nanddump") {
+			t.Fatalf("command needs a missing tool: %s", cmd)
+		}
+	}
+	m, err := loadManifestForProfile(dir, mustProfile(device.MF297D))
+	if err != nil || len(m.Partitions) != 6 || m.Verified || m.Partitions["mtd5"].Method != "mtd-char" {
+		t.Fatalf("manifest %+v, %v", m, err)
+	}
+	// A second run continues with the missing partition.
+	r.commands, r.stopAt = nil, "mtd7"
+	_, _ = RunRelayBackup(t.Context(), r, "127.0.0.1", "127.0.0.1", dir, nil, nil)
+	if slices.Contains(r.commands, "cat /dev/mtd5") || !slices.Contains(r.commands, "cat /dev/mtd6") {
+		t.Fatalf("resumed with %q", r.commands)
+	}
+	if _, err := StartRelayBackupSessionForProfile("127.0.0.1", "127.0.0.1", t.TempDir(), device.MF297D, nil, nil); err == nil || !strings.Contains(err.Error(), "no curl") {
+		t.Fatalf("manual backup needs curl on the router: %v", err)
 	}
 }
 

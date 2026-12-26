@@ -45,6 +45,14 @@ func ReleaseBaseURLFor(version string) string {
 	return fmt.Sprintf("%s/%s/targets/%s", OfficialDownloadsRoot, version, TargetPlatform)
 }
 
+func installProfile(deviceID string) (device.Profile, error) {
+	profile, ok := device.ByID(deviceID)
+	if !ok {
+		return device.Profile{}, fmt.Errorf("unsupported device profile %q", deviceID)
+	}
+	return profile, profile.CheckInstallable()
+}
+
 // InitramfsFilenameFor returns the official unmodified initramfs .itb filename for version.
 func InitramfsFilenameFor(version string) string {
 	name, _ := InitramfsFilenameForDevice(version, device.MF289F)
@@ -53,9 +61,9 @@ func InitramfsFilenameFor(version string) string {
 
 // InitramfsFilenameForDevice returns the official image name for one supported device.
 func InitramfsFilenameForDevice(version, deviceID string) (string, error) {
-	profile, ok := device.ByID(deviceID)
-	if !ok {
-		return "", fmt.Errorf("unsupported device profile %q", deviceID)
+	profile, err := installProfile(deviceID)
+	if err != nil {
+		return "", err
 	}
 	return fmt.Sprintf("openwrt-%s-ipq40xx-generic-%s-initramfs-zImage.itb", version, profile.OpenWrtProfile), nil
 }
@@ -68,9 +76,9 @@ func SysupgradeFilenameFor(version string) string {
 
 // SysupgradeFilenameForDevice returns the official image name for one supported device.
 func SysupgradeFilenameForDevice(version, deviceID string) (string, error) {
-	profile, ok := device.ByID(deviceID)
-	if !ok {
-		return "", fmt.Errorf("unsupported device profile %q", deviceID)
+	profile, err := installProfile(deviceID)
+	if err != nil {
+		return "", err
 	}
 	return fmt.Sprintf("openwrt-%s-ipq40xx-generic-%s-squashfs-sysupgrade.bin", version, profile.OpenWrtProfile), nil
 }
@@ -83,9 +91,9 @@ func FirmwareSelectorURLFor(version string) string {
 
 // FirmwareSelectorURLForDevice returns the official selector URL for one device.
 func FirmwareSelectorURLForDevice(version, deviceID string) (string, error) {
-	profile, ok := device.ByID(deviceID)
-	if !ok {
-		return "", fmt.Errorf("unsupported device profile %q", deviceID)
+	profile, err := installProfile(deviceID)
+	if err != nil {
+		return "", err
 	}
 	return fmt.Sprintf("https://firmware-selector.openwrt.org/?version=%s&target=ipq40xx%%2Fgeneric&id=%s", version, profile.OpenWrtProfile), nil
 }

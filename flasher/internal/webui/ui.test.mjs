@@ -159,6 +159,26 @@ test("router verdicts gate the setup: supported layouts proceed, unsupported nev
   assert.deepEqual(requests.find(([u]) => u === "/api/stock/factory-off")[1].router_ip, "192.168.1.1");
 });
 
+test("a known model without an OpenWrt image is recognized but can't be installed", async () => {
+  const mf297d = { id: "mf297d", model: "ZTE MF297D", installable: false, partitions: PARTS };
+  const state = { gates: {}, stock_root: { ...tested, device_id: "", firmware: "CR_XXMF297DV1.0.0B99", verified_firmware: false }, router_layout: { ...layoutOK("mf297d"), no_image: true } };
+  const { $, click, change, hidden, push } = await start(state, { responses: { "/api/state": { device_profiles: [...PROFILES, mf297d], partitions: PARTS, state } } });
+  assert.equal($("deviceProfileSelect").value, "mf297d");
+  assert.match($("routerDevice").innerHTML, /ZTE MF297D/);
+  assert.match($("routerDevice").innerHTML, /no OpenWrt image yet/);
+  assert.equal(hidden("noImageBox"), false);
+  assert.equal(hidden("unsupportedBox"), true);
+  assert.equal($("btnNext").disabled, true);
+  click("btnNext");
+  assert.equal(hidden("scrRouter"), false);
+  push({ gates: {} });
+  assert.doesNotMatch($("routerSupported").innerHTML, /MF297D/);
+  // Choosing the model by hand must not get past this screen either.
+  $("deviceProfileSelect").value = "mf297d";
+  change("deviceProfileSelect");
+  assert.equal($("btnNext").disabled, true);
+});
+
 for (const [old, model] of [["mf289f", "mf286d"], ["mf286d", "mf289f"]]) {
   test(`a hand-picked ${model} survives ${old} workspace updates and drives requests`, async () => {
     const saved = {
@@ -700,6 +720,7 @@ test("router verdicts: flash layout decides support and model", () => {
   assert.deepEqual(routerVerdict({ stock_root: root, router_layout: { checked: true, match: true, device_id: "mf286d" } }), { state: "supported", deviceId: "mf286d" });
   assert.deepEqual(routerVerdict({ stock_root: { ...root, verified_firmware: true, device_id: "mf289f" }, router_layout: { checked: true, match: true, device_id: "mf289f" } }), { state: "supported", deviceId: "mf289f" });
   assert.equal(routerVerdict({ stock_root: { ...root, verified_firmware: true }, router_layout: { checked: true, match: false } }).state, "unsupported");
+  assert.deepEqual(routerVerdict({ stock_root: root, router_layout: { checked: true, match: true, device_id: "mf297d", no_image: true } }), { state: "noimage", deviceId: "mf297d" });
   assert.equal(routerVerdict({ stock_root: root }).state, "unknown");
   assert.equal(routerVerdict({ stock_root: { ...root, verified_firmware: true, device_id: "mf289f" } }).state, "unknown");
 });

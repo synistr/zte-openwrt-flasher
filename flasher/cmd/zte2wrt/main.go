@@ -94,7 +94,7 @@ Verwendung:
   zte2wrt stage2 [Optionen]           Stage-2-Prüfung oder sysupgrade über OpenWrt-SSH
   zte2wrt verify-initramfs <file.itb> Pure-Go Offline-Prüfung (FIT + eingebettete Geräteidentität)
   zte2wrt verify-sysupgrade <file.bin> Pure-Go Offline-Prüfung (SquashFS + FIT + Rootfs-Headroom)
-  zte2wrt audit-backup <backup-dir>   Pure-Go Prüfung aller 20 Partitionen (130 MiB) + U-Boot/ART/UBI-Audit
+  zte2wrt audit-backup <backup-dir>   Pure-Go Prüfung aller Partitionen + U-Boot/ART/UBI-Audit
   zte2wrt version                     Version & Zielplattform anzeigen
 
 Optionen (Web-UI):
@@ -130,7 +130,7 @@ Usage:
   zte2wrt stage2 [options]            Stage 2 initramfs inspect or sysupgrade over OpenWrt SSH
   zte2wrt verify-initramfs <file.itb> Pure-Go offline verification (FIT + embedded device identity)
   zte2wrt verify-sysupgrade <file.bin> Pure-Go offline verification (SquashFS + FIT + rootfs headroom)
-  zte2wrt audit-backup <backup-dir>   Pure-Go audit of all 20 partitions (130 MiB) + U-Boot/ART/UBI
+  zte2wrt audit-backup <backup-dir>   Pure-Go audit of all partitions + U-Boot/ART/UBI
   zte2wrt version                     Print version and target platform
 
 Web UI options:
@@ -265,11 +265,11 @@ func cmdAuditBackup(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "Backup     : %s\n", fs.Arg(0))
 	fmt.Fprintf(stdout, "Device     : %s\n", m.DeviceID)
 	fmt.Fprintf(stdout, trLang(lang,
-		"Partitionen: %d/20 (%d Bytes = 130 MiB)\n",
-		"Partitions : %d/20 (%d bytes = 130 MiB)\n"),
-		len(m.Partitions), m.TotalBytes)
+		"Partitionen: %d (%d Bytes = %d MiB)\n",
+		"Partitions : %d (%d bytes = %d MiB)\n"),
+		len(m.Partitions), m.TotalBytes, m.TotalBytes>>20)
 	fmt.Fprintf(stdout, "U-Boot     : %s\n", m.Audit.UBootBanner)
-	fmt.Fprintf(stdout, "Boot check : U-Boot2012.07=%v VDFDE_CPE=%v bootipq=%v\n", m.Audit.IsUBoot201207, m.Audit.IsVodafoneDE, m.Audit.HasBootIPQ)
+	fmt.Fprintf(stdout, "Boot check : expected U-Boot=%v VDFDE_CPE=%v bootipq=%v\n", m.Audit.UBootExpected, m.Audit.IsVodafoneDE, m.Audit.HasBootIPQ)
 	fmt.Fprintf(stdout, trLang(lang,
 		"0:ART      : valid=%v Variante=%s\n",
 		"0:ART      : valid=%v variant=%s\n"),
@@ -599,9 +599,9 @@ func cmdBackup(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "Backup     : %s\n", *dir)
 	fmt.Fprintf(stdout, "Device     : %s\n", manifest.DeviceID)
 	fmt.Fprintf(stdout, trLang(lang,
-		"Partitionen: 20/20 (%d Bytes = 130 MiB)\n",
-		"Partitions : 20/20 (%d bytes = 130 MiB)\n"),
-		manifest.TotalBytes)
+		"Partitionen: %d (%d Bytes = %d MiB)\n",
+		"Partitions : %d (%d bytes = %d MiB)\n"),
+		len(manifest.Partitions), manifest.TotalBytes, manifest.TotalBytes>>20)
 	fmt.Fprintf(stdout, "U-Boot     : %s\n", manifest.Audit.UBootBanner)
 	fmt.Fprintf(stdout, trLang(lang,
 		"0:ART      : valid=%v Variante=%s\n",

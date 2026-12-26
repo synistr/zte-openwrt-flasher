@@ -485,6 +485,9 @@ func TestBuildMatchesSquashFSReleaseAndDefaults(t *testing.T) {
 // Exercise both release families and both profiles, including cached HTTP 200 builds.
 func TestASURejectsIncompleteImageWithCorrectChecksum(t *testing.T) {
 	for _, p := range device.Profiles() {
+		if !p.Installable {
+			continue
+		}
 		for _, version := range []string{"24.10.8", "25.12.7"} {
 			t.Run(p.ID+"/"+version, func(t *testing.T) {
 				wifi := WifiDefaultsConfig{WPA2Key: "Synthetic-Test-Only!"}
@@ -555,6 +558,9 @@ func TestOfficialSysupgradesIfEnabled(t *testing.T) {
 	}
 	c := NewClient()
 	for _, p := range device.Profiles() {
+		if !p.Installable {
+			continue
+		}
 		for _, release := range []string{"24.10.8", DefaultOpenWrtVersion} {
 			t.Run(p.ID+"/"+release, func(t *testing.T) {
 				image, err := c.DownloadOfficialSysupgradeForDeviceVersion(t.Context(), release, p.ID, t.TempDir(), nil, nil)

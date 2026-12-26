@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -16,6 +17,7 @@ import (
 const (
 	tftpScriptName = "a"
 	tftpBlockSize  = 512
+	tftpMaxBlock   = 1428 // fits one Ethernet frame
 	tftpRetries    = 25
 
 	tftpRRQ   = 1
@@ -23,6 +25,7 @@ const (
 	tftpDATA  = 3
 	tftpACK   = 4
 	tftpERROR = 5
+	tftpOACK  = 6
 )
 
 var (
@@ -36,17 +39,39 @@ func tftpPacket(op, n int, body []byte) []byte {
 	return append(p, body...)
 }
 
+// tftpPutScript returns the shell line that prepares the upload and the command
+// that sends it. Larger blocks need fewer round trips, but not every BusyBox build
+// has the option.
+func tftpPutScript(name, ip, port string) (setup, put string) {
+	return fmt.Sprintf("b=; tftp --help 2>&1 </dev/null | grep -q -- '-b SIZE' && b='-b %d'\n", tftpMaxBlock),
+		"tftp $b -pl- -r" + name + " " + ip + " " + port
+}
+
+// tftpBlockOption reads the block size (RFC 2348) from the fields after a
+// request's file name: the mode, then pairs of option and value.
+func tftpBlockOption(fields []string) (int, bool) {
+	for i := 1; i+1 < len(fields); i += 2 {
+		if strings.EqualFold(fields[i], "blksize") {
+			n, err := strconv.Atoi(fields[i+1])
+			return n, err == nil && n >= tftpBlockSize && n <= tftpMaxBlock
+		}
+	}
+	return 0, false
+}
+
 // serveTFTP answers one download of the script and one upload of the command
 // output. Both can overlap, because the router's shell runs the script while
-// it still arrives. Request options are ignored, which the RFC allows.
+// it still arrives. Other request options are ignored, which the RFC allows.
 func (c *callbackServer) serveTFTP(pc net.PacketConn) {
 	var (
 		getter, putter net.Addr  // router address of each transfer
 		block          = 1       // script block being sent
 		tries          int       // how often it was sent again
 		sendAgain      time.Time // zero unless a script block is unconfirmed
-		next           = 1       // output block expected next
-		received       bool      // the output is complete
+		accept         []byte    // answer to the upload request
+		blockSize      = tftpBlockSize
+		next           = 1  // output block expected next
+		received       bool // the output is complete
 	)
 	sendScript := func() {
 		off := (block - 1) * tftpBlockSize
@@ -79,7 +104,8 @@ func (c *callbackServer) serveTFTP(pc net.PacketConn) {
 
 		switch {
 		case op == tftpRRQ || op == tftpWRQ:
-			name, _, _ := strings.Cut(string(buf[2:n]), "\x00")
+			fields := strings.Split(string(buf[2:n]), "\x00")
+			name := fields[0]
 			switch {
 			case op == tftpRRQ && name == tftpScriptName && c.getSeen.CompareAndSwap(0, 1):
 				getter = from
@@ -88,10 +114,15 @@ func (c *callbackServer) serveTFTP(pc net.PacketConn) {
 				// A repeated request: the timer sends the block again.
 			case op == tftpWRQ && name == c.token && c.putSeen.CompareAndSwap(0, 1):
 				putter = from
-				reply(tftpPacket(tftpACK, 0, nil))
+				accept = tftpPacket(tftpACK, 0, nil)
+				if size, ok := tftpBlockOption(fields[1:]); ok {
+					blockSize = size
+					accept = fmt.Appendf([]byte{0, tftpOACK}, "blksize\x00%d\x00", size)
+				}
+				reply(accept)
 			case op == tftpWRQ && same(from, putter):
 				if next == 1 {
-					reply(tftpPacket(tftpACK, 0, nil))
+					reply(accept)
 				}
 			default:
 				fail("not available")
@@ -111,7 +142,7 @@ func (c *callbackServer) serveTFTP(pc net.PacketConn) {
 				return
 			}
 			next++
-			if len(body) < tftpBlockSize {
+			if len(body) < blockSize {
 				received = true
 				c.finish(c.finishOutput())
 			}

@@ -5,7 +5,11 @@ import "testing"
 func TestProfilesHaveExactDistinctLayouts(t *testing.T) {
 	seen := map[string]bool{}
 	for _, p := range Profiles() {
-		if seen[p.ID] || p.ID == "" || len(p.Partitions) != 20 {
+		count, wantTotal, rootfsSize := 20, ExpectedTotalBytes, RootfsSize
+		if p.ID == MF297D {
+			count, wantTotal, rootfsSize = 25, 256<<20, 0x3a00000 // the whole flash chip
+		}
+		if seen[p.ID] || p.ID == "" || len(p.Partitions) != count {
 			t.Fatalf("invalid profile %q with %d partitions", p.ID, len(p.Partitions))
 		}
 		seen[p.ID] = true
@@ -16,21 +20,34 @@ func TestProfilesHaveExactDistinctLayouts(t *testing.T) {
 			}
 			total += part.ExpectedSize
 		}
-		if total != ExpectedTotalBytes {
-			t.Fatalf("%s total=%d want %d", p.ID, total, ExpectedTotalBytes)
+		if total != wantTotal || p.TotalBytes() != wantTotal {
+			t.Fatalf("%s total=%d want %d", p.ID, total, wantTotal)
 		}
 		root := p.Partitions[p.RootfsMTD]
-		if root.ExpectedName != "rootfs" || root.ExpectedSize != RootfsSize || !root.IsNAND {
+		if root.ExpectedName != "rootfs" || root.ExpectedSize != rootfsSize || p.Size(p.RootfsMTD) != rootfsSize || !root.IsNAND {
 			t.Fatalf("%s rootfs mismatch: %+v", p.ID, root)
 		}
 		if p.Partitions[p.ARTMTD].ExpectedName != "0:ART" || p.Partitions[p.UBootMTD].ExpectedName != "0:APPSBL" {
 			t.Fatalf("%s critical role mismatch", p.ID)
 		}
+		for mtd, name := range map[int]string{p.MacMTD: "mac", p.ConfigMTD: "cfg-param", p.WebMTD: "web"} {
+			if p.Partitions[mtd].ExpectedName != name {
+				t.Fatalf("%s mtd%d is not %s", p.ID, mtd, name)
+			}
+		}
+		for _, off := range p.ARTOffsets {
+			if int64(off)+256 > p.Size(p.ARTMTD) {
+				t.Fatalf("%s calibration offset 0x%x is outside its partition", p.ID, off)
+			}
+		}
+		if len(p.ARTOffsets) == 0 || p.UBootVersion == "" {
+			t.Fatalf("%s has no backup checks", p.ID)
+		}
 	}
 }
 
 func TestProfileLookup(t *testing.T) {
-	for _, id := range []string{MF289F, MF286D} {
+	for _, id := range []string{MF289F, MF286D, MF297D} {
 		p, ok := ByID(id)
 		if !ok {
 			t.Fatal(id)

@@ -26,7 +26,7 @@ import (
 // PartitionSpec remains an alias for callers that render partition metadata.
 type PartitionSpec = device.PartitionSpec
 
-// ExpectedTotalBytes is the exact sum across mtd0..mtd19 (130 MiB).
+// ExpectedTotalBytes is the backup size of the MF289F and MF286D (130 MiB).
 const ExpectedTotalBytes = device.ExpectedTotalBytes
 
 // MF289FPartitions lists all 20 SPI-NOR (mtd0..mtd7) and SPI-NAND (mtd8..mtd19) partitions.
@@ -275,7 +275,7 @@ func saveManifestAndChecksums(dir string, m *Manifest) error {
 		shaLines = append(shaLines, fmt.Sprintf("%s  %s", rec.SHA256, rec.File))
 	}
 	m.TotalBytes = total
-	m.Verified = allOK && total == ExpectedTotalBytes
+	m.Verified = allOK && total == profile.TotalBytes()
 
 	data, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
@@ -309,7 +309,7 @@ func hashLocalFile(path string) (size int64, md5Hex, sha256Hex string, err error
 	return n, hex.EncodeToString(mh.Sum(nil)), hex.EncodeToString(sh.Sum(nil)), nil
 }
 
-// RunAutomatedBackup dumps all 20 partitions (mtd0..mtd19) via Runner with dual-read
+// RunAutomatedBackup dumps all partitions of the detected model via Runner with dual-read
 // on-device MD5 verification, resumable checkpoints, manifest.json, and offline audit.
 func RunAutomatedBackup(ctx context.Context, runner transport.Runner, dir string, onProgress func(Progress)) (*Manifest, error) {
 	if err := os.MkdirAll(dir, 0700); err != nil {
@@ -553,8 +553,8 @@ func verifyExistingBackupDirForProfile(dir string, m *Manifest, profile device.P
 		}
 		total += sz
 	}
-	if total != ExpectedTotalBytes {
-		return nil, fmt.Errorf("total backup size mismatch: %d != %d", total, ExpectedTotalBytes)
+	if want := profile.TotalBytes(); total != want {
+		return nil, fmt.Errorf("total backup size mismatch: %d != %d", total, want)
 	}
 	audit, err := fit.AuditBackupDirForProfile(dir, profile)
 	if err != nil {
@@ -601,6 +601,9 @@ func StartRelayBackupSessionForProfile(localIP, routerIP, dir, profileID string,
 	profile, ok := device.ByID(profileID)
 	if !ok {
 		return nil, fmt.Errorf("unsupported device profile %q", profileID)
+	}
+	if profile.StreamBackup {
+		return nil, fmt.Errorf("the stock firmware of the %s has no curl, so use the automatic backup", profile.Model)
 	}
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return nil, fmt.Errorf("create backup dir: %w", err)
@@ -801,28 +804,21 @@ func RunRelayBackup(
 	if err != nil {
 		return nil, err
 	}
+	if profile.StreamBackup {
+		if err := runPreflight(ctx, runner, profile, onLog); err != nil {
+			return nil, err
+		}
+		return RunAutomatedBackup(ctx, runner, dir, onProgress)
+	}
 	sess, err := StartRelayBackupSessionForProfile(localIP, routerIP, dir, profile.ID, onProgress, onLog)
 	if err != nil {
 		return nil, err
 	}
 	defer sess.Close()
 
-	// 1. Short read-only preflight on the router (tools, all 20 MTD entries, ubi0/mtd_num, bad_pebs, FIT magic).
-	preRes, preErr := runner.Run(ctx, buildRelayPreflightCmd(profile))
-	if preErr != nil {
-		return nil, fmt.Errorf("backup preflight failed: %w", preErr)
-	}
-	for _, line := range strings.Split(strings.ReplaceAll(preRes.Stdout, "\r\n", "\n"), "\n") {
-		if trimmed := strings.TrimSpace(line); trimmed != "" {
-			sess.emitLog("[router-backup] " + trimmed)
-		}
-	}
-	if preRes.ExitCode != 0 {
-		detail := strings.TrimSpace(preRes.Stderr)
-		if detail == "" {
-			detail = strings.TrimSpace(preRes.Stdout)
-		}
-		return nil, fmt.Errorf("backup preflight exited with status %d: %s", preRes.ExitCode, detail)
+	// 1. Short read-only preflight on the router (tools, all MTD entries, ubi0/mtd_num, bad_pebs, FIT magic).
+	if err := runPreflight(ctx, runner, profile, onLog); err != nil {
+		return nil, err
 	}
 
 	// 2. Stream and dual-read verify one partition per router command (matches the live DE B08 procedure).
@@ -901,6 +897,26 @@ func RunRelayBackup(
 		return nil, fmt.Errorf("verify completed relay backup: %w", err)
 	}
 	return manifest, nil
+}
+
+func runPreflight(ctx context.Context, runner transport.Runner, profile device.Profile, onLog func(string)) error {
+	res, err := runner.Run(ctx, buildRelayPreflightCmd(profile))
+	if err != nil {
+		return fmt.Errorf("backup preflight failed: %w", err)
+	}
+	for _, line := range strings.Split(strings.ReplaceAll(res.Stdout, "\r\n", "\n"), "\n") {
+		if trimmed := strings.TrimSpace(line); trimmed != "" && onLog != nil {
+			onLog("[router-backup] " + trimmed)
+		}
+	}
+	if res.ExitCode != 0 {
+		detail := strings.TrimSpace(res.Stderr)
+		if detail == "" {
+			detail = strings.TrimSpace(res.Stdout)
+		}
+		return fmt.Errorf("backup preflight exited with status %d: %s", res.ExitCode, detail)
+	}
+	return nil
 }
 
 // RelayBackupSnapshot is a race-free copy of RelayBackupSession state for UI polling / tests.
@@ -1008,10 +1024,14 @@ func stockRowCheck(spec PartitionSpec) string {
 }
 
 func buildRelayPreflightCmd(profile device.Profile) string {
+	tools := "curl nanddump md5sum awk head hexdump"
+	if profile.StreamBackup {
+		tools = "md5sum head hexdump"
+	}
 	var b strings.Builder
 	b.WriteString("set -eu\n")
 	b.WriteString("PATH=/sbin:/usr/sbin:/bin:/usr/bin; export PATH\n")
-	b.WriteString("for tool in curl nanddump md5sum awk head hexdump; do\n")
+	b.WriteString("for tool in " + tools + "; do\n")
 	b.WriteString("  which \"$tool\" >/dev/null 2>&1 || { printf 'FAIL: missing required tool: %s\\n' \"$tool\"; exit 14; }\n")
 	b.WriteString("done\n")
 	for _, spec := range profile.Partitions {

@@ -23,6 +23,9 @@ const sectionFailure = "Error: Impossible package selection: missing (openwrt:se
 
 func TestASUSectionRetry(t *testing.T) {
 	for _, p := range device.Profiles() {
+		if !p.Installable {
+			continue
+		}
 		for _, tc := range []struct {
 			name                            string
 			firstFailure, secondFailure     string

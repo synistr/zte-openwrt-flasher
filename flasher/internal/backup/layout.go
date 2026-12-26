@@ -17,6 +17,7 @@ type RouterLayout struct {
 	Checked    bool           `json:"checked"`
 	Match      bool           `json:"match"`
 	DeviceID   string         `json:"device_id,omitempty"`
+	NoImage    bool           `json:"no_image,omitempty"` // OpenWrt has no image for this model yet
 	Closest    string         `json:"closest,omitempty"`
 	Diffs      []LayoutDiff   `json:"diffs,omitempty"`
 	Partitions []MTDPartition `json:"partitions,omitempty"`
@@ -64,7 +65,7 @@ func ReadRouterLayout(ctx context.Context, runner transport.Runner) *RouterLayou
 func CompareLayout(entries map[string]MTDEntry) *RouterLayout {
 	layout := &RouterLayout{Checked: true, Partitions: sortedPartitions(entries)}
 	if profile, err := DetectProfileFromMTD(entries, false); err == nil {
-		layout.Match, layout.DeviceID = true, profile.ID
+		layout.Match, layout.DeviceID, layout.NoImage = true, profile.ID, !profile.Installable
 		return layout
 	}
 	best := -1

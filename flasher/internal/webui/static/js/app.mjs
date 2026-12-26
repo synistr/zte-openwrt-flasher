@@ -106,7 +106,7 @@ export function createApp(env) {
     $("deviceProfileSelect").value = id;
     specs = profile.partitions || profile.Partitions || [];
     const mf286d = id === "mf286d";
-    const hostname = mf286d ? "MF286D-OpenWrt" : "MF289F-OpenWrt";
+    const hostname = `${id.toUpperCase()}-OpenWrt`;
     $("wifiHostname").value = hostname;
     $("wifiSSID2G").value = hostname + "-2G";
     $("wifiSSID5G").value = hostname + "-5G";
@@ -616,6 +616,7 @@ export function createApp(env) {
     const v = routerVerdict(raw || {});
     if (raw?.busy) return [false, "ui.need.router"];
     if (v.state === "unsupported") return [false, "ui.need.unsupported"];
+    if (v.state === "noimage" || profileOf(selectedDevice())?.installable === false) return [false, "ui.need.noImage"];
     if (v.state === "supported") return [true, ""];
     return manualDevice ? [true, ""] : [false, "ui.need.router"];
   }
@@ -677,7 +678,8 @@ export function createApp(env) {
         ? t("ui.dev.layoutNone", { model: shortModel(closest), n: (layout.diffs || []).length })
         : t("ui.dev.layoutUnread");
       const statusText = v.state === "supported" ? t("ui.dev.statusSupported")
-        : v.state === "unsupported" ? t("ui.dev.statusUnsupported") : t("ui.dev.statusUnknown");
+        : v.state === "unsupported" ? t("ui.dev.statusUnsupported")
+        : v.state === "noimage" ? t("ui.dev.statusNoImage") : t("ui.dev.statusUnknown");
       setHTML("routerDevice", [
         [t("ui.dev.model"), `<b>${esc(v.deviceId ? modelName(v.deviceId) : t("common.unknown"))}</b>`],
         [t("ui.dev.firmware"), `<span class="mono">${esc(root.firmware || "")}</span>`],
@@ -692,17 +694,18 @@ export function createApp(env) {
       setHTML("diffRows", (layout.diffs || []).map((d) =>
         `<tr><td>${esc(d.mtd)}</td><td>${part(d.expected_name, d.expected_size)}</td><td>${d.missing ? esc(t("ui.v.missing")) : part(d.found_name, d.found_size)}</td></tr>`).join(""));
     }
+    hide($("noImageBox"), v.state !== "noimage");
     hide($("unknownBox"), v.state !== "unknown");
     renderSeen(v);
     // One main action per state: report an unknown router, or retry a failed check.
-    hide($("btnSupportReport"), !["unsupported", "unknown"].includes(v.state));
+    hide($("btnSupportReport"), !["unsupported", "unknown", "noimage"].includes(v.state));
     $("btnSupportReport").disabled = Boolean(raw.busy);
     hide($("noAccessReportLink"), v.state !== "noaccess");
     if (v.state === "noaccess") noAccessReport();
     hide($("btnStockProbe"), v.state === "unsupported");
     $("btnStockProbe").disabled = Boolean(raw.busy) || method === "ssh";
     hide($("routerSupported"), v.state !== "none");
-    const models = profiles.map((p) => p.model);
+    const models = profiles.filter((p) => p.installable !== false).map((p) => p.model);
     const list = models.length > 1 ? `${models.slice(0, -1).join(", ")}${t("ui.and")}${models[models.length - 1]}` : models.join("");
     setHTML("routerSupported", `${esc(t("ui.supported", { list }))} <a href="${ISSUE_URL}" target="_blank" rel="noopener">${esc(t("ui.request"))}</a>`);
   }

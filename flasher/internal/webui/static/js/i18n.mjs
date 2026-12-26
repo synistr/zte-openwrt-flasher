@@ -197,7 +197,7 @@ const en = {
   "p2.help.btn": "Create support report",
 
   "audit.title": "Offline backup audit",
-  "audit.uboot": "Bootloader is U-Boot 2012.07",
+  "audit.uboot": "Bootloader is {v}",
   "audit.ubootOther": "Unexpected bootloader version",
   "audit.art": "Wi-Fi calibration (mtd{mtd}) valid for 2.4 and 5 GHz",
   "audit.artBad": "Wi-Fi calibration (mtd{mtd}) invalid",
@@ -611,7 +611,7 @@ const de = {
   "p2.help.btn": "Support-Bericht erstellen",
 
   "audit.title": "Offline-Prüfung des Backups",
-  "audit.uboot": "Bootloader ist U-Boot 2012.07",
+  "audit.uboot": "Bootloader ist {v}",
   "audit.ubootOther": "Unerwartete Bootloader-Version",
   "audit.art": "WLAN-Kalibrierung (mtd{mtd}) gültig für 2,4 und 5 GHz",
   "audit.artBad": "WLAN-Kalibrierung (mtd{mtd}) ungültig",

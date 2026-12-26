@@ -86,6 +86,7 @@ type tftpPeer struct {
 	lose map[int]bool
 	dup  bool
 	n    int
+	blk  int // block size to ask for, 0 for the standard one
 }
 
 func dialTFTP(addr string) (*tftpPeer, error) {
@@ -119,6 +120,9 @@ func (p *tftpPeer) exchange(b []byte, want func(op, num uint16) bool) ([]byte, e
 			if op == tftpERROR {
 				return nil, fmt.Errorf("TFTP error %q", buf[4:n])
 			}
+			if op == tftpOACK && want(tftpACK, 0) {
+				return bytes.Clone(buf[2:n]), nil
+			}
 			if want(op, num) {
 				return bytes.Clone(buf[4:n]), nil
 			}
@@ -146,21 +150,29 @@ func (p *tftpPeer) get(name string) ([]byte, error) {
 
 func (p *tftpPeer) put(name string, data []byte) error {
 	packet := append([]byte{0, tftpWRQ}, name+"\x00octet\x00"...)
+	size := tftpBlockSize
+	if p.blk > 0 {
+		packet = fmt.Appendf(packet, "blksize\x00%d\x00", p.blk)
+	}
 	for block := 0; ; block++ {
-		if _, err := p.exchange(packet, func(op, num uint16) bool { return op == tftpACK && num == uint16(block) }); err != nil {
+		answer, err := p.exchange(packet, func(op, num uint16) bool { return op == tftpACK && num == uint16(block) })
+		if err != nil {
 			return err
 		}
-		if block > 0 && len(packet) < 4+tftpBlockSize {
+		if block == 0 && string(answer) == fmt.Sprintf("blksize\x00%d\x00", p.blk) {
+			size = p.blk
+		}
+		if block > 0 && len(packet) < 4+size {
 			return nil
 		}
-		off := block * tftpBlockSize
-		packet = tftpPacket(tftpDATA, block+1, data[off:min(off+tftpBlockSize, len(data))])
+		off := block * size
+		packet = tftpPacket(tftpDATA, block+1, data[off:min(off+size, len(data))])
 	}
 }
 
 var (
 	tftpGetRe = regexp.MustCompile(`^x;tftp -gl- -ra ([0-9.]+) ([0-9]+)\|sh;#$`)
-	tftpPutRe = regexp.MustCompile(`\| tftp -pl- -r([0-9a-f]{32}) ([0-9.]+) ([0-9]+)\n$`)
+	tftpPutRe = regexp.MustCompile(`\| tftp \$b -pl- -r([0-9a-f]{32}) ([0-9.]+) ([0-9]+)\n$`)
 )
 
 // tftpRun fetches the script like the router and returns output with rc.
@@ -233,6 +245,10 @@ func TestTFTPTransfersExactOutput(t *testing.T) {
 		{"empty", 0, nil},
 		{"full last block", 3*512 - 35, nil},
 		{"larger", 200_000, nil},
+		{"larger blocks", 200_000, func(p *tftpPeer) { p.blk = 1428 }},
+		{"larger full last block", 3*1428 - 35, func(p *tftpPeer) { p.blk = 1428 }},
+		{"larger blocks with losses", 40_000, func(p *tftpPeer) { p.blk = 1428; p.lose = map[int]bool{1: true, 2: true, 3: true, 7: true} }},
+		{"unusable block size", 20_000, func(p *tftpPeer) { p.blk = 9000 }},
 		{"lost packets", 20_000, func(p *tftpPeer) { p.lose = map[int]bool{1: true, 2: true, 4: true, 5: true, 9: true} }},
 		{"repeated packets", 20_000, func(p *tftpPeer) { p.dup = true }},
 		{"block number wraps", 34 << 20, nil},

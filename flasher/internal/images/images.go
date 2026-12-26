@@ -658,9 +658,9 @@ func (c *Client) BuildCustomSysupgradeASUForDeviceVersion(
 		}
 	}
 
-	profile, ok := device.ByID(deviceID)
-	if !ok {
-		return nil, fmt.Errorf("unsupported device profile %q", deviceID)
+	profile, err := installProfile(deviceID)
+	if err != nil {
+		return nil, err
 	}
 	wifiCfg = DefaultsForDevice(wifiCfg, deviceID)
 	defaultsScript, err := RenderFirstBootDefaults(wifiCfg)
