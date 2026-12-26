@@ -656,12 +656,21 @@ func (s *Server) handleSelectImagePath(w http.ResponseWriter, r *http.Request) {
 	s.verifyAndStoreImage(w, en, req.Kind, abs, req.DeviceID, false)
 }
 
+// Test images are for the command line only.
+func checkInstallable(deviceID string) error {
+	profile, _ := device.ByID(deviceID)
+	return profile.CheckInstallable()
+}
+
 func (s *Server) verifyAndStoreImage(w http.ResponseWriter, en bool, kind, path, deviceID string, deleteOnFail bool) {
 	switch kind {
 	case "initramfs":
 		rep, err := fit.VerifyInitramfs(path, false)
 		if err == nil && deviceID != "" && rep.DeviceID != deviceID {
 			err = fmt.Errorf("%s is for %s, selected device is %s", kind, rep.DeviceID, deviceID)
+		}
+		if err == nil {
+			err = checkInstallable(rep.DeviceID)
 		}
 		if err != nil {
 			if deleteOnFail {
@@ -684,6 +693,9 @@ func (s *Server) verifyAndStoreImage(w http.ResponseWriter, en bool, kind, path,
 		rep, err := fit.VerifySysupgrade(path)
 		if err == nil && deviceID != "" && rep.DeviceID != deviceID {
 			err = fmt.Errorf("%s is for %s, selected device is %s", kind, rep.DeviceID, deviceID)
+		}
+		if err == nil {
+			err = checkInstallable(rep.DeviceID)
 		}
 		if err != nil {
 			if deleteOnFail {

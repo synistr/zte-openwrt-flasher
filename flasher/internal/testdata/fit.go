@@ -29,6 +29,10 @@ const (
 // BuildFIT returns a minimal image with a real embedded device tree identity.
 func BuildFIT(profile, compatible, model, kernelDesc, hashAlgo string, ramdisk bool) []byte {
 	dtb := buildDTB(compatible, model)
+	config, load := defaultCfg, loadEntry
+	if compatible == "zte,mf297d" {
+		config, load = "config@mp03.3", 0x41000000
+	}
 	var stringsBlock bytes.Buffer
 	strOff := func(value string) uint32 {
 		off := uint32(stringsBlock.Len())
@@ -70,8 +74,8 @@ func BuildFIT(profile, compatible, model, kernelDesc, hashAlgo string, ramdisk b
 	kernelData := []byte("synthetic OpenWrt kernel fixture")
 	propString("description", kernelDesc)
 	propString("type", "kernel")
-	propU32("load", loadEntry)
-	propU32("entry", loadEntry)
+	propU32("load", load)
+	propU32("entry", load)
 	prop("data", kernelData)
 	begin("hash-1")
 	propString("algo", hashAlgo)
@@ -100,8 +104,8 @@ func BuildFIT(profile, compatible, model, kernelDesc, hashAlgo string, ramdisk b
 	}
 	end()
 	begin("configurations")
-	propString("default", defaultCfg)
-	begin(defaultCfg)
+	propString("default", config)
+	begin(config)
 	propString("kernel", "kernel-1")
 	propString("fdt", "fdt-1")
 	if ramdisk {

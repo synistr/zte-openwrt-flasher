@@ -236,8 +236,14 @@ func TestMF286DWebUploadsBindBothImagesToOneProfile(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	testImage := testdata.BuildFIT("zte_mf297d", "zte,mf297d", "ZTE MF297D", "ARM64 OpenWrt Linux-6.18.68", "sha1", false)
+	rec := uploadMultipart(t, srv, "/api/images/upload?kind=initramfs", "zte_mf297d-initramfs.itb", testImage)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "no image for the ZTE MF297D") {
+		t.Fatalf("test images belong to the command line: %d %s", rec.Code, rec.Body.String())
+	}
+
 	mf286dFIT := buildMF286DFIT()
-	rec := uploadMultipart(t, srv, "/api/images/upload?kind=initramfs", "zte_mf286d-initramfs.itb", mf286dFIT)
+	rec = uploadMultipart(t, srv, "/api/images/upload?kind=initramfs", "zte_mf286d-initramfs.itb", mf286dFIT)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("MF286D initramfs upload failed: %d %s", rec.Code, rec.Body.String())
 	}

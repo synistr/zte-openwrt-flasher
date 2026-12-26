@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/synistr/zte-openwrt-flasher/flasher/internal/device"
 	"github.com/synistr/zte-openwrt-flasher/flasher/internal/fit"
 	"github.com/synistr/zte-openwrt-flasher/flasher/internal/transport"
 )
@@ -264,6 +265,10 @@ func validateStage1Inputs(mode, initramfsPath, expectedMD5 string) (*fit.Initram
 	rep, err := fit.VerifyInitramfs(initramfsPath, false)
 	if err != nil {
 		return nil, fmt.Errorf("local initramfs failed strict verification before Stage 1: %w", err)
+	}
+	profile, _ := device.ByID(rep.DeviceID)
+	if err := profile.CheckInstallable(); err != nil {
+		return nil, err
 	}
 	exp := strings.ToLower(strings.TrimSpace(expectedMD5))
 	if exp != "" && exp != rep.MD5 {

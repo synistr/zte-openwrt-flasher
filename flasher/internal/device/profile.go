@@ -77,10 +77,18 @@ type Profile struct {
 	// Installable is false while OpenWrt has no image for the model. ZTE2WRT
 	// then recognizes the router and backs it up, but rejects every image.
 	Installable bool `json:"installable"`
+	// TestImage is set while only an unreleased image exists. The command line
+	// then accepts it for testing, the web UI and the wizard still don't.
+	TestImage bool `json:"-"`
 	// StreamBackup is set where the stock firmware has no curl. The root
 	// transport then carries the dumps itself.
 	StreamBackup bool            `json:"stream_backup,omitempty"`
 	ARTOffsets   []int           `json:"-"` // Wi-Fi calibration that must not be blank
+	Target       string          `json:"-"` // OpenWrt target of the images
+	ARM64        bool            `json:"-"` // OpenWrt runs 64-bit programs
+	FITConfig    string          `json:"-"` // configuration the bootloader starts
+	LoadAddress  uint64          `json:"-"` // where the bootloader unpacks the kernel
+	Volumes      []string        `json:"-"` // UBI volumes before Stage 2, which removes the last one
 	Partitions   []PartitionSpec `json:"partitions"`
 }
 
@@ -101,6 +109,17 @@ func (p Profile) Size(mtd int) int64 {
 		}
 	}
 	return 0
+}
+
+// SpareVolume is the UBI volume that Stage 2 removes to make room.
+func (p Profile) SpareVolume() string { return p.Volumes[len(p.Volumes)-1] }
+
+// CheckImages rejects models that ZTE2WRT knows no image for at all.
+func (p Profile) CheckImages() error {
+	if p.TestImage {
+		return nil
+	}
+	return p.CheckInstallable()
 }
 
 // CheckInstallable rejects models OpenWrt has no image for.
@@ -135,6 +154,8 @@ var mf289f = Profile{
 	RootfsMTD: 17, ARTMTD: 9, MacMTD: 10, ConfigMTD: 12, WebMTD: 16, UBootMTD: 6,
 	ExpectedModemUSB: "19d2:1432",
 	UBootVersion:     "U-Boot 2012.07", Installable: true, ARTOffsets: []int{0x1000, 0x5000},
+	Target: "ipq40xx/generic", FITConfig: "config@ap.dk04.1-c1", LoadAddress: 0x80208000,
+	Volumes: []string{"kernel", "ubi_rootfs"},
 	Partitions: []PartitionSpec{
 		part(0, "0:SBL1", 0x040000, false, true),
 		part(1, "0:MIBIB", 0x020000, false, true),
@@ -171,6 +192,8 @@ var mf286d = Profile{
 	RootfsMTD: 9, ARTMTD: 1, MacMTD: 2, ConfigMTD: 4, WebMTD: 8, UBootMTD: 18,
 	ExpectedModemUSB: "19d2:1485",
 	UBootVersion:     "U-Boot 2012.07", Installable: true, ARTOffsets: []int{0x1000, 0x5000},
+	Target: "ipq40xx/generic", FITConfig: "config@ap.dk04.1-c1", LoadAddress: 0x80208000,
+	Volumes: []string{"kernel", "ubi_rootfs"},
 	Partitions: []PartitionSpec{
 		part(0, "fota-flag", 0x0a0000, true, false),
 		{Index: 1, MTD: "mtd1", File: "mtd01.bin", ExpectedName: "0:ART", OpenWrtName: "ART", ExpectedSize: 0x080000, EraseSize: 0x20000, IsNAND: true, Critical: true},
@@ -198,6 +221,7 @@ var mf286d = Profile{
 func plainPart(index int, name string, size int64, critical bool) PartitionSpec {
 	p := part(index, name, size, true, critical)
 	p.PlainRead = true
+	p.OpenWrtName = strings.ToLower(name)
 	return p
 }
 
@@ -210,6 +234,8 @@ var mf297d = Profile{
 	RootfsMTD: 21, ARTMTD: 13, MacMTD: 16, ConfigMTD: 17, WebMTD: 20, UBootMTD: 11,
 	ExpectedModemUSB: "19d2:1485",
 	UBootVersion:     "U-Boot 2016.01", StreamBackup: true, ARTOffsets: []int{0x1000, 0x26800},
+	TestImage: true, Target: "qualcommax/ipq50xx", ARM64: true, FITConfig: "config@mp03.3", LoadAddress: 0x41000000,
+	Volumes: []string{"kernel", "wifi_fw", "bt_fw", "ubi_rootfs", "openwrt_try"},
 	Partitions: []PartitionSpec{
 		plainPart(0, "0:SBL1", 0x080000, true),
 		plainPart(1, "0:MIBIB", 0x080000, true),
@@ -248,6 +274,7 @@ func clone(p Profile) Profile {
 	p.TestedFirmwares = append([]string(nil), p.TestedFirmwares...)
 	p.Partitions = append([]PartitionSpec(nil), p.Partitions...)
 	p.ARTOffsets = append([]int(nil), p.ARTOffsets...)
+	p.Volumes = append([]string(nil), p.Volumes...)
 	return p
 }
 

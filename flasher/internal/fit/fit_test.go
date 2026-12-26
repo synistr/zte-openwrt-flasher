@@ -726,35 +726,21 @@ func TestAuditMF297DBackup(t *testing.T) {
 	}
 }
 
-// No image for this model may reach the router before OpenWrt supports it.
-func TestImagesForUninstallableModelAreRejected(t *testing.T) {
+func TestMF297DImageHasItsOwnBootConfiguration(t *testing.T) {
 	p, _ := device.ByID(device.MF297D)
-	kernel := testdata.BuildFIT(p.OpenWrtProfile, p.FITCompatible, p.Model, "ARM OpenWrt Linux-6.12.112", "sha1", false)
 	path := filepath.Join(t.TempDir(), "image")
-	if err := os.WriteFile(path, kernel, 0600); err != nil {
+	image := testdata.BuildFIT(p.OpenWrtProfile, p.FITCompatible, p.Model, "ARM64 OpenWrt Linux-6.18.68", "sha1", false)
+	if err := os.WriteFile(path, image, 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := VerifyInitramfs(path, false); err == nil || !strings.Contains(err.Error(), "no image for the ZTE MF297D") {
-		t.Fatalf("initramfs: %v", err)
+	if rep, err := VerifyInitramfs(path, false); err != nil || rep.DeviceID != device.MF297D {
+		t.Fatalf("got %+v, %v", rep, err)
 	}
-	var archive bytes.Buffer
-	tw := tar.NewWriter(&archive)
-	for name, data := range map[string][]byte{"CONTROL": []byte("BOARD=zte_mf297d\n"), "kernel": kernel, "root": []byte("hsqs")} {
-		if err := tw.WriteHeader(&tar.Header{Name: "sysupgrade-zte_mf297d/" + name, Mode: 0644, Size: int64(len(data))}); err != nil {
-			t.Fatal(err)
-		}
-		if _, err := tw.Write(data); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := tw.Close(); err != nil {
+	if err := os.WriteFile(path, bytes.ReplaceAll(image, []byte(p.FITConfig), []byte("config@mp03.1")), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(path, archive.Bytes(), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := VerifySysupgrade(path); err == nil || !strings.Contains(err.Error(), "no image for the ZTE MF297D") {
-		t.Fatalf("sysupgrade: %v", err)
+	if _, err := VerifyInitramfs(path, false); err == nil || !strings.Contains(err.Error(), "default configuration") {
+		t.Fatalf("image of another board: %v", err)
 	}
 }
 

@@ -527,7 +527,7 @@ func profileFromFIT(info *FITImageInfo) (device.Profile, error) {
 	if len(found) != 1 {
 		return device.Profile{}, fmt.Errorf("embedded device tree identifies %v, expected exactly one supported ZTE profile", info.DeviceTreeCompatibles)
 	}
-	return found[0], found[0].CheckInstallable()
+	return found[0], found[0].CheckImages()
 }
 
 // ValidateMF289FUBoot enforces Vodafone DE B08 U-Boot 2012.07 compatibility rules on a parsed FIT.
@@ -536,12 +536,12 @@ func ValidateMF289FUBoot(info *FITImageInfo, allowRamdisk bool) error {
 	return ValidateUBoot(info, profile, allowRamdisk)
 }
 
-// ValidateUBoot enforces the shared IPQ4019 U-Boot constraints and exact DT identity.
+// ValidateUBoot enforces the constraints of the model's U-Boot and exact DT identity.
 func ValidateUBoot(info *FITImageInfo, profile device.Profile, allowRamdisk bool) error {
-	if info.DefaultConfig != ExpectedDefaultConfig {
-		return fmt.Errorf("unexpected FIT default configuration %q (expected %q)", info.DefaultConfig, ExpectedDefaultConfig)
+	if info.DefaultConfig != profile.FITConfig {
+		return fmt.Errorf("unexpected FIT default configuration %q (expected %q)", info.DefaultConfig, profile.FITConfig)
 	}
-	expectedHex := fmt.Sprintf("0x%08x", ExpectedLoadEntry)
+	expectedHex := fmt.Sprintf("0x%08x", profile.LoadAddress)
 	if len(info.KernelLoads) != 1 || info.KernelLoads[0] != expectedHex {
 		return fmt.Errorf("unexpected kernel Load Address %v (expected %s)", info.KernelLoads, expectedHex)
 	}
@@ -558,10 +558,10 @@ func ValidateUBoot(info *FITImageInfo, profile device.Profile, allowRamdisk bool
 		}
 	}
 	if len(unsupported) > 0 {
-		return fmt.Errorf("unsupported FIT hash algorithm(s) %v for the supported U-Boot 2012.07 builds (only crc32/sha1/md5 supported)", unsupported)
+		return fmt.Errorf("unsupported FIT hash algorithm(s) %v for the supported %s builds (only crc32/sha1/md5 supported)", unsupported, profile.UBootVersion)
 	}
 	if info.HasRamdisk {
-		msg := "fit contains an external ramdisk node; the supported U-Boot 2012.07 builds can overwrite tail bytes of small ramdisk-1 overlays with their stack; use the unmodified official OpenWrt initramfs or a Buildroot initramfs without FIT ramdisk-1"
+		msg := "fit contains an external ramdisk node; the supported " + profile.UBootVersion + " builds can overwrite tail bytes of small ramdisk-1 overlays with their stack; use the unmodified official OpenWrt initramfs or a Buildroot initramfs without FIT ramdisk-1"
 		info.Warnings = append(info.Warnings, msg)
 		if !allowRamdisk {
 			return errors.New(msg)
@@ -603,7 +603,7 @@ func VerifyInitramfs(path string, allowRamdisk bool) (*InitramfsReport, error) {
 	}
 	sz := int64(len(data))
 	neededLEBs := (sz + ExpectedLEBSize - 1) / ExpectedLEBSize
-	if sz > device.RootfsSize-device.MinRootfsHeadroom {
+	if sz > profile.Size(profile.RootfsMTD)-device.MinRootfsHeadroom {
 		return nil, fmt.Errorf("initramfs image too large (%d bytes, %d LEBs)", sz, neededLEBs)
 	}
 	m := md5.Sum(data)
@@ -745,7 +745,7 @@ func verifySysupgrade(path, defaults string) (*SysupgradeReport, error) {
 	if selected == nil {
 		return nil, errors.New("sysupgrade archive contains no supported ZTE profile")
 	}
-	if err := profile.CheckInstallable(); err != nil {
+	if err := profile.CheckImages(); err != nil {
 		return nil, err
 	}
 	controlBytes, kernelBytes, rootBytes := selected.control, selected.kernel, selected.root
@@ -781,7 +781,7 @@ func verifySysupgrade(path, defaults string) (*SysupgradeReport, error) {
 		return nil, fmt.Errorf("root filesystem audit failed: %w", err)
 	}
 
-	headroom := device.RootfsSize - int64(len(kernelBytes)+len(rootBytes))
+	headroom := profile.Size(profile.RootfsMTD) - int64(len(kernelBytes)+len(rootBytes))
 	if headroom < device.MinRootfsHeadroom {
 		return nil, fmt.Errorf("insufficient rootfs headroom: %d bytes remaining (need >= %d)", headroom, device.MinRootfsHeadroom)
 	}

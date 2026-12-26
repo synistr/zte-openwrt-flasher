@@ -95,9 +95,6 @@ func requiredRootFSPackages(profile device.Profile, manager string) []packageReq
 		{Description: "nftables", AnyOf: []string{"nftables", "nftables-json"}},
 		{AnyOf: []string{"odhcp6c"}},
 		{Description: "odhcpd", AnyOf: []string{"odhcpd-ipv6only", "odhcpd"}},
-		{AnyOf: []string{"ath10k-board-qca4019"}},
-		{Description: "ath10k driver", AnyOf: []string{"kmod-ath10k-ct", "kmod-ath10k"}},
-		{Description: "QCA4019 firmware", AnyOf: []string{"ath10k-firmware-qca4019-ct", "ath10k-firmware-qca4019"}},
 		{Description: "WPA access-point service", Prefix: "wpad-"},
 		{AnyOf: []string{"kmod-gpio-button-hotplug"}},
 		{AnyOf: []string{"kmod-usb-dwc3"}},
@@ -112,6 +109,18 @@ func requiredRootFSPackages(profile device.Profile, manager string) []packageReq
 	} else {
 		required = append(required, packageRequirement{AnyOf: []string{"opkg"}})
 	}
+	if profile.ID == device.MF297D {
+		return append(required,
+			packageRequirement{AnyOf: []string{"kmod-ath11k-ahb"}},
+			packageRequirement{AnyOf: []string{"ath11k-firmware-ipq5018-qcn6122"}},
+			packageRequirement{AnyOf: []string{"ipq-wifi-zte_mf297d"}},
+		)
+	}
+	required = append(required,
+		packageRequirement{AnyOf: []string{"ath10k-board-qca4019"}},
+		packageRequirement{Description: "ath10k driver", AnyOf: []string{"kmod-ath10k-ct", "kmod-ath10k"}},
+		packageRequirement{Description: "QCA4019 firmware", AnyOf: []string{"ath10k-firmware-qca4019-ct", "ath10k-firmware-qca4019"}},
+	)
 	if profile.ID == device.MF289F {
 		required = append(required, packageRequirement{
 			Description: "QCA9984 firmware",
@@ -187,8 +196,8 @@ func auditRootFS(root []byte, profile device.Profile, kernelDescription, default
 	if release == "" {
 		return nil, fmt.Errorf("missing DISTRIB_RELEASE in %s", releaseFile)
 	}
-	if target != "ipq40xx/generic" {
-		return nil, fmt.Errorf("expected OpenWrt target ipq40xx/generic, got %q", target)
+	if target != profile.Target {
+		return nil, fmt.Errorf("expected OpenWrt target %s, got %q", profile.Target, target)
 	}
 	if (strings.HasPrefix(release, "24.10.") && manager != "opkg") || (strings.HasPrefix(release, "25.12.") && manager != "apk") {
 		return nil, fmt.Errorf("unexpected %s package metadata for OpenWrt %s", manager, release)

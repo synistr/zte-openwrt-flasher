@@ -40,6 +40,13 @@ func buildTestInitramfsFileForDevice(t *testing.T, deviceID, kernelDesc, hashAlg
 	return p, hex.EncodeToString(m[:])
 }
 
+func TestStage1RefusesTestImages(t *testing.T) {
+	path, md5sum := buildTestInitramfsFileForDevice(t, device.MF297D, "ARM64 OpenWrt Linux-6.18.68", "sha1", false)
+	if _, err := StartRelaySession("127.0.0.1", "127.0.0.1", ModePreflight, path, md5sum, nil, nil); err == nil || !strings.Contains(err.Error(), "no image for the ZTE MF297D") {
+		t.Fatalf("got %v", err)
+	}
+}
+
 func TestMF286DStage1UsesImageProfile(t *testing.T) {
 	path, md5sum := buildTestInitramfsFileForDevice(t, device.MF286D, "ARM OpenWrt Linux-6.12.112", "sha1", false)
 	sess, err := StartRelaySession("127.0.0.1", "127.0.0.1", ModePreflight, path, md5sum, nil, nil)
