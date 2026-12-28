@@ -252,7 +252,7 @@ def read_cr_version_with_auto_factory():
     except OSError:
         enable_factory_mode()
         print("FACTORY_MODE_ENABLED=1", file=sys.stderr, flush=True)
-        deadline = time.monotonic() + 6.0
+        deadline = time.monotonic() + 20.0
         last_err = None
         while True:
             try:

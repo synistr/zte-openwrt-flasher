@@ -60,7 +60,7 @@ var (
 	errWebAPI            = errors.New("stock web API")
 	errNoCurl            = errors.New("this stock firmware has no curl")
 	errChkSvrReadTimeout = errors.New("chkSvr response timed out")
-	factoryModeWait      = 6 * time.Second
+	factoryModeWait      = 20 * time.Second
 )
 
 // IsVerifiedFirmware reports whether a stock cr_version has an exact supported
