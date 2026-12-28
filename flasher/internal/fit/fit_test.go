@@ -701,6 +701,38 @@ func TestAuditMF286DBackupRoles(t *testing.T) {
 	}
 }
 
+// The T1 has its 5 GHz radio on a separate chip, with the calibration at
+// 0x9000 and nothing at 0x5000 (issue #30).
+func TestAuditMF289FHardwareVersions(t *testing.T) {
+	profile, _ := device.ByID(device.MF289F)
+	blank := func(mtd int) []byte { return bytes.Repeat([]byte{0xff}, int(profile.Size(mtd))) }
+	uboot, rootfs := blank(profile.UBootMTD), blank(profile.RootfsMTD)
+	copy(uboot, "U-Boot 2012.07 bootipq")
+	copy(rootfs, "UBI#")
+	for _, tc := range []struct {
+		calibration []int
+		want        string
+	}{
+		{[]int{0x1000, 0x5000}, "Ver.A(T2)"},
+		{[]int{0x1000, 0x9000}, "Ver.A(T1)"},
+		{[]int{0x1000}, ""},
+		{[]int{0x9000}, ""},
+	} {
+		art := blank(profile.ARTMTD)
+		for _, off := range tc.calibration {
+			copy(art[off:], []byte{1, 2, 3, 4})
+		}
+		rep, err := AuditBackupBytesForProfile(profile, uboot, art, rootfs)
+		if tc.want == "" {
+			if err == nil || !strings.Contains(err.Error(), "appears blank") {
+				t.Errorf("%#x: got %+v, %v", tc.calibration, rep, err)
+			}
+		} else if err != nil || rep.HardwareVariant != tc.want {
+			t.Errorf("%#x: got %+v, %v, want %s", tc.calibration, rep, err, tc.want)
+		}
+	}
+}
+
 func TestAuditMF297DBackup(t *testing.T) {
 	profile, _ := device.ByID(device.MF297D)
 	blank := func(mtd int) []byte { return bytes.Repeat([]byte{0xff}, int(profile.Size(mtd))) }

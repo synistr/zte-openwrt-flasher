@@ -26,7 +26,7 @@ Supported models work across carrier firmwares as long as the 20-partition flash
 
 We added the MF286D profile using the partition layout [shared by an owner](https://github.com/synistr/zte-openwrt-flasher/issues/1). A report from your router helps us see what we can reuse and where your model or firmware differs.
 
-1. Download the [latest flasher](https://github.com/synistr/zte-openwrt-flasher/releases/latest). For v1.1.2 and earlier, replace `zte2wrt` with `mf289f-flasher` in the examples below.
+1. Download the [latest flasher](https://github.com/synistr/zte-openwrt-flasher/releases/latest).
 2. Connect to the router through its stock LAN or Wi-Fi.
 3. Run the read-only report:
 

@@ -1,6 +1,9 @@
 package device
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestProfilesHaveExactDistinctLayouts(t *testing.T) {
 	seen := map[string]bool{}
@@ -35,7 +38,7 @@ func TestProfilesHaveExactDistinctLayouts(t *testing.T) {
 				t.Fatalf("%s mtd%d is not %s", p.ID, mtd, name)
 			}
 		}
-		for _, off := range p.ARTOffsets {
+		for _, off := range slices.Concat(p.ARTOffsets...) {
 			if int64(off)+256 > p.Size(p.ARTMTD) {
 				t.Fatalf("%s calibration offset 0x%x is outside its partition", p.ID, off)
 			}
