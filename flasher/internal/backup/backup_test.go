@@ -93,15 +93,27 @@ type plainReadRunner struct {
 	mtd      string
 	stopAt   string
 	commands []string
+	live     string // partition that changes with every read
+	reads    int
+	memory   []byte // copy in the router's memory
+	full     bool   // no room for a copy
 }
 
 func (r *plainReadRunner) Mode() string { return "test" }
 
 func (r *plainReadRunner) dump(cmd string) []byte {
+	if cmd == "cat "+memoryCopy {
+		return r.memory
+	}
 	profile, _ := device.ByID(device.MF297D)
 	for _, spec := range profile.Partitions {
 		if cmd == "cat /dev/"+spec.MTD {
-			return bytes.Repeat([]byte{byte(spec.Index)}, int(spec.ExpectedSize))
+			data := bytes.Repeat([]byte{byte(spec.Index)}, int(spec.ExpectedSize))
+			if spec.MTD == r.live {
+				r.reads++
+				data[0] = byte(r.reads)
+			}
+			return data
 		}
 	}
 	return nil
@@ -114,6 +126,18 @@ func (r *plainReadRunner) Run(_ context.Context, cmd string) (*transport.ShellRe
 	}
 	if strings.Contains(cmd, "MTD_OK device=mf297d") {
 		return &transport.ShellResult{Stdout: "MTD_OK device=mf297d\n"}, nil
+	}
+	if _, dump, ok := strings.Cut(cmd, "&& cat "); ok {
+		if r.full {
+			return &transport.ShellResult{ExitCode: 1}, nil
+		}
+		dump, _, _ = strings.Cut("cat "+dump, " >")
+		r.memory = r.dump(dump)
+		return &transport.ShellResult{}, nil
+	}
+	if cmd == "rm -f "+memoryCopy {
+		r.memory = nil
+		return &transport.ShellResult{}, nil
 	}
 	sum := md5.Sum(r.dump(strings.TrimSuffix(cmd, " | md5sum")))
 	return &transport.ShellResult{Stdout: hex.EncodeToString(sum[:]) + "  -\n"}, nil
@@ -160,6 +184,23 @@ func TestBackupWithoutCurlAndNanddump(t *testing.T) {
 	}
 	if _, err := StartRelayBackupSessionForProfile("127.0.0.1", "127.0.0.1", t.TempDir(), device.MF297D, nil, nil); err == nil || !strings.Contains(err.Error(), "no curl") {
 		t.Fatalf("manual backup needs curl on the router: %v", err)
+	}
+}
+
+// The stock firmware writes to its log all the time (issue #27).
+func TestBackupOfChangingPartition(t *testing.T) {
+	dir := t.TempDir()
+	r := &plainReadRunner{mtd: testdata.StockMF297DMTD, stopAt: "mtd4", live: "mtd3"}
+	if _, err := RunAutomatedBackup(t.Context(), r, dir, nil); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v", err)
+	}
+	m, err := loadManifestForProfile(dir, mustProfile(device.MF297D))
+	if err != nil || !m.Partitions["mtd3"].Verified || r.memory != nil {
+		t.Fatalf("got %+v, %v, copy left behind: %v", m.Partitions["mtd3"], err, r.memory != nil)
+	}
+	r = &plainReadRunner{mtd: testdata.StockMF297DMTD, live: "mtd3", full: true}
+	if _, err := RunAutomatedBackup(t.Context(), r, t.TempDir(), nil); err == nil || !strings.Contains(err.Error(), "MD5 mismatch on mtd3") {
+		t.Fatalf("without room for a copy: %v", err)
 	}
 }
 
