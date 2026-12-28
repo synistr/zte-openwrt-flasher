@@ -80,7 +80,7 @@ type Profile struct {
 	// StreamBackup is set where the stock firmware has no curl. The root
 	// transport then carries the dumps itself.
 	StreamBackup bool            `json:"stream_backup,omitempty"`
-	ARTOffsets   []int           `json:"-"` // Wi-Fi calibration that must not be blank
+	ARTOffsets   [][]int         `json:"-"` // Wi-Fi calibration, one entry per radio with its possible places
 	Partitions   []PartitionSpec `json:"partitions"`
 }
 
@@ -134,7 +134,9 @@ var mf289f = Profile{
 	OpenWrtBoard: "zte,mf289f", OpenWrtProfile: "zte_mf289f", FITCompatible: "zte,mf289f",
 	RootfsMTD: 17, ARTMTD: 9, MacMTD: 10, ConfigMTD: 12, WebMTD: 16, UBootMTD: 6,
 	ExpectedModemUSB: "19d2:1432",
-	UBootVersion:     "U-Boot 2012.07", Installable: true, ARTOffsets: []int{0x1000, 0x5000},
+	UBootVersion:     "U-Boot 2012.07", Installable: true,
+	// 5 GHz runs inside the IPQ4019 on the T2 and on its own chip on the T1.
+	ARTOffsets: [][]int{{0x1000}, {0x5000, 0x9000}},
 	Partitions: []PartitionSpec{
 		part(0, "0:SBL1", 0x040000, false, true),
 		part(1, "0:MIBIB", 0x020000, false, true),
@@ -170,7 +172,7 @@ var mf286d = Profile{
 	OpenWrtBoard: "zte,mf286d", OpenWrtProfile: "zte_mf286d", FITCompatible: "zte,mf286d",
 	RootfsMTD: 9, ARTMTD: 1, MacMTD: 2, ConfigMTD: 4, WebMTD: 8, UBootMTD: 18,
 	ExpectedModemUSB: "19d2:1485",
-	UBootVersion:     "U-Boot 2012.07", Installable: true, ARTOffsets: []int{0x1000, 0x5000},
+	UBootVersion:     "U-Boot 2012.07", Installable: true, ARTOffsets: [][]int{{0x1000}, {0x5000}},
 	Partitions: []PartitionSpec{
 		part(0, "fota-flag", 0x0a0000, true, false),
 		{Index: 1, MTD: "mtd1", File: "mtd01.bin", ExpectedName: "0:ART", OpenWrtName: "ART", ExpectedSize: 0x080000, EraseSize: 0x20000, IsNAND: true, Critical: true},
@@ -209,7 +211,7 @@ var mf297d = Profile{
 	OpenWrtBoard: "zte,mf297d", OpenWrtProfile: "zte_mf297d", FITCompatible: "zte,mf297d",
 	RootfsMTD: 21, ARTMTD: 13, MacMTD: 16, ConfigMTD: 17, WebMTD: 20, UBootMTD: 11,
 	ExpectedModemUSB: "19d2:1485",
-	UBootVersion:     "U-Boot 2016.01", StreamBackup: true, ARTOffsets: []int{0x1000, 0x26800},
+	UBootVersion:     "U-Boot 2016.01", StreamBackup: true, ARTOffsets: [][]int{{0x1000}, {0x26800}},
 	Partitions: []PartitionSpec{
 		plainPart(0, "0:SBL1", 0x080000, true),
 		plainPart(1, "0:MIBIB", 0x080000, true),
@@ -247,7 +249,7 @@ func Profiles() []Profile {
 func clone(p Profile) Profile {
 	p.TestedFirmwares = append([]string(nil), p.TestedFirmwares...)
 	p.Partitions = append([]PartitionSpec(nil), p.Partitions...)
-	p.ARTOffsets = append([]int(nil), p.ARTOffsets...)
+	p.ARTOffsets = append([][]int(nil), p.ARTOffsets...)
 	return p
 }
 

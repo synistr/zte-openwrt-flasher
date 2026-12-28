@@ -15,6 +15,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -910,9 +911,9 @@ func AuditBackupBytesForProfile(profile device.Profile, uboot, art, rootfs []byt
 		rep.Warnings = append(rep.Warnings, fmt.Sprintf("%s banner not detected in mtd%02d.bin — verify bootloader compatibility before flashing.", profile.UBootVersion, profile.UBootMTD))
 	}
 
-	for _, off := range profile.ARTOffsets {
-		if isAllFF(art[off : off+256]) {
-			return nil, fmt.Errorf("mtd%02d.bin (0:ART) appears blank at Wi-Fi calibration offset 0x%x", profile.ARTMTD, off)
+	for _, places := range profile.ARTOffsets {
+		if !slices.ContainsFunc(places, func(off int) bool { return !isAllFF(art[off : off+256]) }) {
+			return nil, fmt.Errorf("mtd%02d.bin (0:ART) appears blank at Wi-Fi calibration offset %#x", profile.ARTMTD, places)
 		}
 	}
 	rep.ARTValid = true

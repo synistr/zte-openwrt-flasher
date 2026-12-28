@@ -135,6 +135,6 @@ Before flashing anything, verify these four items offline from mtd06.bin and mtd
    The `fit_image_check_hashes()` routine only supports crc32, sha1, and md5. Any FIT image containing a sha256 hash node fails with an unsupported-hash error and will not boot. Always verify every initramfs and sysupgrade kernel image offline using ZTE2WRT, [scripts/verify_initramfs.sh](../scripts/verify_initramfs.sh), or [scripts/verify_sysupgrade.py](../scripts/verify_sysupgrade.py).
 
 4. ART calibration check in mtd09.bin:
-   Confirm mtd09.bin is populated at precal@1000 and precal@5000, with ART+0x9000 filled with 0xff on Ver.A(T2).
+   Confirm mtd09.bin is populated at precal@1000 for 2.4 GHz. The 5 GHz calibration is at precal@5000 on Ver.A(T2), with ART+0x9000 filled with 0xff, and at ART+0x9000 on Ver.A(T1), with precal@5000 filled with 0xff.
 
 Next step: [02-openwrt-installation.md](02-openwrt-installation.md).
