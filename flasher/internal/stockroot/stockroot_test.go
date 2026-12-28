@@ -309,7 +309,7 @@ func TestProbeRecognizesNordicMF286DB14(t *testing.T) {
 }
 
 func TestProbeAcceptsUntestedFirmware(t *testing.T) {
-	const untested = "CR_VDFITMF289F1V1.0.0B01"
+	const untested = "CR_VDFITMF289F1V1.0.0B99"
 	fake := startFakeChkSvr(t, untested, func(script string) ([]byte, int, error) {
 		return []byte("uid=0(admin) gid=0(admin)\n"), 0, nil
 	})
@@ -478,8 +478,8 @@ func TestProbeAutoEnablesFactoryModeViaHTTPAPI(t *testing.T) {
 
 func TestAutoEnableAllowsOtherFirmwareViaHTTPAPI(t *testing.T) {
 	chkPort := reserveFreePort(t)
-	waInner := "BD_VDFITMF289F1V1.0.0B01"
-	crVer := "CR_VDFITMF289F1V1.0.0B01"
+	waInner := "BD_VDFITMF289F1V1.0.0B99"
+	crVer := "CR_VDFITMF289F1V1.0.0B99"
 	rd := "abcdef0123456789"
 	wantAD := md5Hex(md5Hex(waInner+crVer) + rd)
 
