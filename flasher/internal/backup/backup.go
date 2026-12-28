@@ -309,6 +309,15 @@ func hashLocalFile(path string) (size int64, md5Hex, sha256Hex string, err error
 	return n, hex.EncodeToString(mh.Sum(nil)), hex.EncodeToString(sh.Sum(nil)), nil
 }
 
+// memoryCopy holds a partition that changes while it is read.
+const memoryCopy = "/tmp/zte2wrt-dump.bin"
+
+// copyToMemory leaves 64 MiB for the running system, or fails.
+func copyToMemory(spec PartitionSpec) string {
+	return fmt.Sprintf(`[ "$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)" -gt %[1]d ] && [ "$(df -k /tmp | awk 'END {print $4}')" -gt %[1]d ] && %[2]s >%[3]s || { rm -f %[3]s; exit 1; }`,
+		(spec.ExpectedSize+64<<20)>>10, spec.DumpCmd(), memoryCopy)
+}
+
 // RunAutomatedBackup dumps all partitions of the detected model via Runner with dual-read
 // on-device MD5 verification, resumable checkpoints, manifest.json, and offline audit.
 func RunAutomatedBackup(ctx context.Context, runner transport.Runner, dir string, onProgress func(Progress)) (*Manifest, error) {
@@ -369,19 +378,20 @@ func RunAutomatedBackup(ctx context.Context, runner transport.Runner, dir string
 		var streamRes *transport.ShellResult
 		var devMD5 string
 		var lastErr error
+		dumpCmd := spec.DumpCmd()
 		for attempt := 1; attempt <= 3; attempt++ {
 			outFile, err := os.OpenFile(tmpPath, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0600)
 			if err != nil {
 				return m, fmt.Errorf("open %s: %w", tmpPath, err)
 			}
 
-			sRes, streamErr := runner.Stream(ctx, spec.DumpCmd(), outFile)
+			sRes, streamErr := runner.Stream(ctx, dumpCmd, outFile)
 			closeErr := outFile.Close()
 			if streamErr != nil {
 				_ = os.Remove(tmpPath)
 				lastErr = fmt.Errorf("dump %s failed (attempt %d/3): %w", spec.MTD, attempt, streamErr)
 				if errors.Is(streamErr, context.Canceled) || errors.Is(streamErr, context.DeadlineExceeded) {
-					return m, lastErr
+					break
 				}
 				continue
 			}
@@ -408,13 +418,13 @@ func RunAutomatedBackup(ctx context.Context, runner transport.Runner, dir string
 				})
 			}
 
-			md5Cmd := fmt.Sprintf("%s | md5sum", spec.DumpCmd())
+			md5Cmd := fmt.Sprintf("%s | md5sum", dumpCmd)
 			md5Res, err := runner.Run(ctx, md5Cmd)
 			if err != nil {
 				_ = os.Remove(tmpPath)
 				lastErr = fmt.Errorf("on-device MD5 check for %s failed (attempt %d/3): %w", spec.MTD, attempt, err)
 				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-					return m, lastErr
+					break
 				}
 				continue
 			}
@@ -434,12 +444,24 @@ func RunAutomatedBackup(ctx context.Context, runner transport.Runner, dir string
 						Message: fmt.Sprintf("Retrying %s after live MD5 mismatch (%d/3)...", spec.MTD, attempt+1),
 					})
 				}
+				// The running system can write to the partition between two
+				// reads. A copy in the router's memory stands still.
+				if attempt < 3 && dumpCmd == spec.DumpCmd() {
+					if res, err := runner.Run(ctx, copyToMemory(spec)); err == nil && res.ExitCode == 0 {
+						dumpCmd = "cat " + memoryCopy
+					}
+				}
 				continue
 			}
 			streamRes = sRes
 			devMD5 = candMD5
 			lastErr = nil
 			break
+		}
+		if dumpCmd != spec.DumpCmd() {
+			cleanCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+			_, _ = runner.Run(cleanCtx, "rm -f "+memoryCopy)
+			cancel()
 		}
 		if lastErr != nil {
 			return m, lastErr
