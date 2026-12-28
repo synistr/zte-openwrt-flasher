@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	AppVersion  = "1.4.0-test3"
+	AppVersion  = "1.4.0-test4"
 	maxLogLines = 2000
 )
 
