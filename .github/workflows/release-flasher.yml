@@ -130,13 +130,18 @@ jobs:
           if git rev-parse --verify "${TAG}^{commit}" >/dev/null 2>&1; then
             CURRENT_REF="${TAG}^{commit}"
           fi
-          PREVIOUS_TAG="$(git describe --tags --abbrev=0 "${CURRENT_REF}^" 2>/dev/null || true)"
+          # Notes of a full release cover everything since the last full release.
+          SKIP_TAGS=()
+          if [[ "$TAG" != *-* ]]; then
+            SKIP_TAGS=(--exclude '*-*')
+          fi
+          PREVIOUS_TAG="$(git describe --tags --abbrev=0 "${SKIP_TAGS[@]}" "${CURRENT_REF}^" 2>/dev/null || true)"
           CHANGES="$(
             if [[ -n "$PREVIOUS_TAG" ]]; then
               git log --no-merges --reverse --pretty='- %s (`%h`)' "${PREVIOUS_TAG}..${CURRENT_REF}"
             else
               git log --no-merges --reverse --max-count=20 --pretty='- %s (`%h`)' "$CURRENT_REF"
-            fi | grep -Ev '^- (docs:|Set version |Release v|Update Web UI .*screenshots)' || true
+            fi | grep -Ev '^- (docs:|Update README|Set version |Release v|Update Web UI .*screenshots)' || true
           )"
           if [[ -z "$CHANGES" ]]; then
             CHANGES="$(git log --no-merges --reverse --max-count=10 --pretty='- %s (`%h`)' "${PREVIOUS_TAG:+${PREVIOUS_TAG}..}${CURRENT_REF}")"
