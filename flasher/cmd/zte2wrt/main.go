@@ -63,8 +63,6 @@ func runWithInput(args []string, stdin io.Reader, stdout, stderr io.Writer) int 
 			return cmdStage1(args[1:], stdout, stderr)
 		case "stage2":
 			return cmdStage2(args[1:], stdout, stderr)
-		case "try":
-			return cmdTry(args[1:], stdout, stderr)
 		case "version":
 			fmt.Fprintf(stdout, "ZTE2WRT v%s (targets: ZTE MF289F + MF286D -> OpenWrt, default %s, %s/%s)\n",
 				webui.AppVersion, images.DefaultOpenWrtVersion, runtime.GOOS, runtime.GOARCH)
@@ -94,7 +92,6 @@ Verwendung:
   zte2wrt backup [Optionen]           Automatisches 20-Partitionen-Backup über chkSvr
   zte2wrt stage1 [Optionen]           Stage-1-Preflight oder Flash über chkSvr
   zte2wrt stage2 [Optionen]           Stage-2-Prüfung oder sysupgrade über OpenWrt-SSH
-  zte2wrt try [Optionen]              Testversion: startet OpenWrt auf dem MF297D einmal, ohne es zu installieren
   zte2wrt verify-initramfs <file.itb> Pure-Go Offline-Prüfung (FIT + eingebettete Geräteidentität)
   zte2wrt verify-sysupgrade <file.bin> Pure-Go Offline-Prüfung (SquashFS + FIT + Rootfs-Headroom)
   zte2wrt audit-backup <backup-dir>   Pure-Go Prüfung aller Partitionen + U-Boot/ART/UBI-Audit
@@ -131,7 +128,6 @@ Usage:
   zte2wrt backup [options]            Automated 20-partition full backup through chkSvr
   zte2wrt stage1 [options]            Stage 1 preflight or ubi0_0 flash through chkSvr
   zte2wrt stage2 [options]            Stage 2 initramfs inspect or sysupgrade over OpenWrt SSH
-  zte2wrt try [options]               Test build: start OpenWrt once on the MF297D without installing it
   zte2wrt verify-initramfs <file.itb> Pure-Go offline verification (FIT + embedded device identity)
   zte2wrt verify-sysupgrade <file.bin> Pure-Go offline verification (SquashFS + FIT + rootfs headroom)
   zte2wrt audit-backup <backup-dir>   Pure-Go audit of all partitions + U-Boot/ART/UBI
@@ -949,12 +945,6 @@ func cmdStage2(args []string, stdout, stderr io.Writer) int {
 			"FEHLER: sysupgrade wurde nicht gestartet.",
 			"ERROR: sysupgrade was not initiated."))
 		return 1
-	}
-	if res.DeviceID == device.MF297D {
-		fmt.Fprintln(stdout, trLang(lang,
-			"STAGE2_SYSUPGRADE_STARTED. Strom NICHT trennen! Fünf Minuten warten, danach mit 'zte2wrt try --mode hardware' prüfen.",
-			"STAGE2_SYSUPGRADE_STARTED. Do NOT unplug power! Wait five minutes, then check with 'zte2wrt try --mode hardware'."))
-		return 0
 	}
 	fmt.Fprintln(stdout, trLang(lang,
 		"STAGE2_SYSUPGRADE_STARTED. Strom NICHT trennen! Einige Minuten warten, danach mit 'zte2wrt wizard --from postinstall' prüfen.",
